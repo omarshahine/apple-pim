@@ -94,7 +94,7 @@ Each Swift CLI is a standalone binary that reads from macOS frameworks, validate
     than skipping green, when its capability probe finds no published SDK shipping the
     channel-ingress contract: a required check that ran nothing is the failure mode #122 was
     filed about. Do not relax it to unblock a PR; fix the floor in `openclaw/package.json`.
-- Merge with the global gate (`local-review --check`, then `gh pr merge --match-head-commit`), not auto-merge.
+- Merge with the global gate, not auto-merge: `local-review --check --base origin/main` must exit 0, then `gh pr merge --match-head-commit <reviewed-head-sha>`, where the SHA is the commit that passed the check.
 - This repo ignores lockfiles; CI uses `npm install` (not `npm ci`) in `mcp-server`.
 - Agent evals run on `ubuntu-latest` (no macOS needed since they use mock fixtures).
 - The two macOS jobs (`MCP Server (Node)`, `Swift CLI`) run only on pull requests and only when their source paths changed (`dorny/paths-filter` gating in `tests.yml`); job-level skips still satisfy the required checks. macOS minutes bill at 10x Linux, so pushes to main run only the Linux jobs.
