@@ -94,7 +94,7 @@ Each Swift CLI is a standalone binary that reads from macOS frameworks, validate
     than skipping green, when its capability probe finds no published SDK shipping the
     channel-ingress contract: a required check that ran nothing is the failure mode #122 was
     filed about. Do not relax it to unblock a PR; fix the floor in `openclaw/package.json`.
-- Auto-merge is enabled at the repo level; use it on PRs so merges wait for required checks.
+- Merge with the global gate (`local-review --check`, then `gh pr merge --match-head-commit`), not auto-merge.
 - This repo ignores lockfiles; CI uses `npm install` (not `npm ci`) in `mcp-server`.
 - Agent evals run on `ubuntu-latest` (no macOS needed since they use mock fixtures).
 - The two macOS jobs (`MCP Server (Node)`, `Swift CLI`) run only on pull requests and only when their source paths changed (`dorny/paths-filter` gating in `tests.yml`); job-level skips still satisfy the required checks. macOS minutes bill at 10x Linux, so pushes to main run only the Linux jobs.
@@ -201,148 +201,17 @@ This repo uses Claude Code GitHub Actions for PR automation:
 
 - **`claude.yml`** - Responds to `@claude` mentions in PR/issue comments
 
-Auto code review is handled by **Greptile**, not Claude Code. Use `@greptile review` in a PR comment to trigger a re-review after pushing fixes.
+Auto code review is handled by **Greptile**, not Claude Code. Greptile reviews once per PR; reply to or fix every comment.
 
 ## Clawpatch Code Review
 
-This repo uses [Clawpatch](https://clawpatch.ai) for local automated code review. Keep `.clawpatch/` ignored; it is generated runtime state containing features, findings, reports, runs, and patch attempts.
+Clawpatch: run `clawpatch --help`. Keep `.clawpatch/` ignored; curated features live in `tools/clawpatch/features/`.
 
-Standard workflow:
+## Agent Notes
 
-```bash
-clawpatch doctor
-clawpatch init          # first time only
-clawpatch map
-clawpatch review --limit 10
-clawpatch report --output .clawpatch/reports/summary.md
-clawpatch show --finding <id>
-clawpatch fix --finding <id>
-clawpatch revalidate --finding <id>
-```
+Project notes, moved out of this file. Read the one that matches your task:
 
-If this repo needs hand-authored feature coverage, keep those curated definitions in `tools/clawpatch/features/` and sync/copy them into `.clawpatch/features/` before review. Do not commit `.clawpatch/` generated state.
-
-
-<!-- BEGIN CLAUDE MEMORY IMPORT: -Users-omarshahine-GitHub-apple-pim -->
-## Imported Claude Project Memory
-
-Durable memory promoted from `~/.claude/projects/-Users-omarshahine-GitHub-apple-pim/memory` during the AGENTS.md migration. Keep this section current when project-specific operating knowledge changes.
-
-### memory/MEMORY.md
-
-# Apple PIM Agent Plugin - Memory
-
-## Architecture
-- Swift CLIs (`calendar-cli`, `reminder-cli`, `contacts-cli`, `mail-cli`) live in `swift/Sources/`
-- Shared handler logic, schemas, sanitize in `lib/` — used by both MCP server and OpenClaw plugin
-- Handlers receive `runCLI` via dependency injection (second parameter)
-- MCP adapter in `mcp-server/server.js` imports from `lib/`, thin pass-through
-- OpenClaw plugin in `openclaw/src/index.ts` — registers 5 `apple_pim_*` tools with per-call env isolation
-- `openclaw/lib` is a symlink to `../lib`; `prepack`/`postpack` scripts handle npm publishing
-- Root `package.json` has shared deps (`mailparser`, `turndown`) for `lib/` resolution
-- Agent at `agents/pim-assistant.md`, skill at `skills/apple-pim/SKILL.md`
-- CalendarCLI and ReminderCLI share identical helper functions (ruleToDict, parseRecurrenceRule, etc) - changes to one must be mirrored in the other
-- MailCLI reads (accounts/mailboxes/messages/get/search) default to a direct read-only SQLite engine over Mail's Envelope Index (`EnvelopeIndex.swift`/`SQLiteEngine.swift`, needs Full Disk Access, works with Mail closed) with silent JXA fallback; mutations/sends and `content` search use JXA/AppleScript via `osascript -l JavaScript` — no native Swift framework for Mail.app. The five mutation commands (update/move/delete/batch-update/batch-delete) also take `--engine`: under `auto` they read the same index to look a message up by row-id before the JXA write, and fall back to the JXA mailbox scan when they cannot
-
-## Key Patterns
-- `RecurrenceJSON.frequency` is `String?` (optional) — `nil` or `"none"` means remove recurrence
-- `DeleteEvent` and `UpdateEvent` both support `--future-events` flag for EKSpan control
-- `ruleToDict()` outputs `daysOfTheWeek` and `daysOfTheMonth` from recurrence rules
-- MCP server passes `--future-events` CLI flag when `args.futureEvents` is true
-
-## Mail CLI Patterns
-- JXA batch `.slice()` on property arrays can fail with -1700 ("Can't convert types") on null dates — use per-message access with try/catch instead
-- `findMessage()` uses priority mailbox search (INBOX, Sent, Archive, etc.) before full scan
-- ID-based commands (`get`, `update`, `move`, `delete`) accept optional `--mailbox`/`--account` hints for fast lookup
-- Message ID is RFC 2822 `messageId` (stable across moves), not Mail.app internal ID
-- Mail.app must be running — checked via `NSWorkspace.shared.runningApplications`
-- 30-second timeout on JXA execution
-
-## Subtask/Parent Relationships, Sections, Tags, Flags
-- **EventKit cannot do it.** `EKReminder`'s undocumented KVC `parentID` (`EKObjectID`) accepts `setValue` in memory but does not survive `eventStore.save()`; object IDs come back temporary; AppleScript `container` is read-only. Do not retry that route.
-- **Reads:** `swift/Sources/ReminderCLI/ReminderStore.swift` reads the Reminders Core Data store read-only (`Container_v1/Stores/Data-*.sqlite`, Full Disk Access). EventKit `calendarItemIdentifier` == `ZREMCDREMINDER.ZCKIDENTIFIER`, and `calendarIdentifier` == `ZREMCDBASELIST.ZCKIDENTIFIER`. Entity numbers come from `Z_PRIMARYKEY` and the `ZREMINDERn` relationship column is probed per entity, never hardcoded (both drift between macOS versions). Sections come from the list's `ZMEMBERSHIPSOFREMINDERSINSECTIONSASDATA` JSON (newest `modifiedOn` wins, obsolete = no section).
-- **Writes:** `swift/Sources/ReminderKitShim` (ObjC, ReminderKit via dlopen, no link-time dependency) + `PrivateWrites.swift`. Off by default: one per-Mac PIMConfig switch `reminders.privateWrites` (`reminder-cli config private-writes --on`), no per-call opt-in; allow-list checked, one save, read back and verified, never retried. Selector shapes follow remctl (MIT); only paths remctl tests live are used. Section removal, smart lists, templates, groceries, groups and cross-list moves are deliberately unsupported.
-- Never write the Reminders SQLite store directly, and never exercise private writes against the user's real lists in tests: unit tests use fixture stores and fakes.
-
-## Build
-- `cd swift && swift build -c release` compiles all 4 CLIs
-- Binaries at `swift/.build/release/{calendar-cli,reminder-cli,contacts-cli,mail-cli}`
-
-## Feedback memories
-- [Push vs PR disambiguation](feedback_push_vs_pr.md) — "push" does not automatically mean open a PR; clarify when ambiguous
-- [Mail attachment policy is default-deny](feedback_attachment_exfil_defense.md) — `lib/safe-attachments.js` is opt-in only; don't loosen the default or weaken the hard denylist
-
-## Project memories
-- [TCC helper app](project_tcc_helper_app.md) — `helper/` + `Apple PIM Helper.app` is the durable fix for macOS TCC responsible-process attribution; `lib/cli-runner.js` auto-routes Calendar/Reminders/Contacts through it
-
-### memory/feedback_attachment_exfil_defense.md
-
----
-name: Mail attachment policy is default-deny
-description: Mail send/reply attachment paths are default-denied via lib/safe-attachments.js. Opt-in only. Don't loosen this without thinking through the exfiltration vector again.
-type: feedback
-originSessionId: 24c4c04e-e18d-4915-ba66-e595a7519903
----
-`lib/handlers/mail.js` `send` and `reply` actions used to accept arbitrary
-attachment paths with `~/` expansion (only checked existsSync). ClawHub
-security review (v3.7.16/17) correctly flagged this as a Local File
-Exfiltration channel — a prompt-injected agent could attach
-`~/.ssh/id_rsa` to an outbound email.
-
-**Why:** prompt injection is the threat model for any LLM-driven email
-sender. The agent does not need free file-system reads via the mail
-attachment path. The user attaching a file is the rare case; closing
-the exfil channel by default is the right tradeoff.
-
-**How to apply:**
-- Don't replace the default-deny with a default-allow (e.g. "allow
-  ~/Downloads out of the box"). The whole point is that the user must
-  opt in by writing a config file — that single act establishes consent.
-- Hard denylist (.ssh, .aws, id_rsa, *.pem, *secret*, etc.) always wins
-  over `allowedRoots`, even if the user explicitly listed an allowed
-  root that contains those. Don't add a "but the user said so" override.
-- Always `realpathSync` both the candidate path and `allowedRoots`
-  before comparing — symlinks and `..` traversal are how this gets
-  bypassed. macOS `/var` ↔ `/private/var` symlink will silently break
-  the comparison if you skip canonicalization.
-- If you ever add a new mail action that touches local files (e.g. a
-  hypothetical "attach screenshot" or "import from disk"), route it
-  through `validateAttachments` from the same module rather than
-  re-implementing the check.
-
-### memory/feedback_push_vs_pr.md
-
----
-name: "push" does not automatically mean "open a PR"
-description: When Omar says "push" after a commit/PR options prompt, clarify with AskUserQuestion rather than defaulting to the full PR workflow.
-type: feedback
-originSessionId: cf9ab848-dc89-497f-a827-ad9666dbba6c
----
-When Omar says "push" (especially as a one-word reply), he usually means `git push`, not "open a PR." Don't auto-invoke `/git-pr` or `/commit-push-pr` unless he explicitly names the PR or uses a phrase like "open a PR" or "ship it."
-
-**Why:** On 2026-04-19 I offered three options (`/git-pr`, `/commit`, leave uncommitted) and he replied "push." I chose `/git-pr`, which committed, pushed, opened a branch, created PR #17, and scheduled Greptile polling. His correction: "I did not ask you to make a PR."
-
-**How to apply:** When a reply could reasonably mean "git push" OR "open a PR," use AskUserQuestion to disambiguate between: (a) commit + push to current branch, (b) commit + push to main, (c) open a PR. Also reinforces the CLAUDE.md rule "ALWAYS ask before committing or pushing."
-
-### memory/project_tcc_helper_app.md
-
----
-name: tcc-helper-app
-description: "Apple PIM Helper.app is the durable workaround for macOS TCC's responsible-process attribution when the Swift CLIs are spawned by an embedded shell that has no Calendar/Reminders/Contacts TCC entry (e.g. Clawpilot)."
-metadata: 
-  node_type: memory
-  type: project
-  originSessionId: 6d16d518-5726-4838-8a45-de7839764276
----
-
-The plugin ships an in-repo helper at `helper/` (Info.plist + `pim-helper` zsh dispatcher). `scripts/build-helper-app.sh` assembles it into `~/Applications/Apple PIM Helper.app` (overridable via `APPLE_PIM_HELPER_APP`), ad-hoc signs it, and lsregisters it. `setup.sh --install` runs the installer.
-
-The bundle is named `Apple PIM Helper.app`, not `PIMHelper.app`, because LaunchServices takes the name shown in a TCC prompt and in System Settings > Privacy & Security from the bundle's **filename** and ignores a `CFBundleDisplayName` that disagrees with it. A pre-rename install is migrated with `mv`, which leaves the code signature byte-identical (same CDHash) and the recorded designated requirement — identifier + Apple anchor + team OU, no path — still satisfied, so TCC grants survive the rename. The installer also refuses to replace a certificate-signed bundle with an ad-hoc one, which would drop the grants silently (`--allow-adhoc-downgrade` overrides).
-
-`lib/cli-runner.js` auto-detects: on first call to each Calendar / Reminders / Contacts CLI it probes `auth-status` directly; unless authorization is `authorized` or `fullAccess`, and provided the helper exists, it caches `route=helper` for that CLI for the remainder of the process. Helper invocations go through `/usr/bin/open -W -a "Apple PIM Helper.app" --args <cli> <out> <err> <args...>` with `APPLE_PIM_BIN_DIR` exported so the dispatcher can find the CLI binary.
-
-**Why:** macOS TCC attributes Calendar / Reminders / Contacts permissions to the *responsible process* — the LaunchServices-launched app, not the binary that calls EventKit / Contacts. When an embedded agent shell spawns the CLI as a child, the shell is the responsible process; EventKit can return `notDetermined`, `denied`, or read-insufficient `writeOnly` access. Wrapping the CLI in an ad-hoc-signed .app and invoking it via `open -W` makes the .app its own responsible process; the prompt fires against the helper's bundle id (`com.omarshahine.apple-pim.helper`) and the grant persists.
-
-**How to apply:** Mail uses a separate routing rule: direct access requires both Automation authorization and a readable Envelope Index; otherwise it uses the helper when installed. If a new EventKit/Contacts CLI is added, list it in `HELPER_ELIGIBLE_CLIS` in `lib/cli-runner.js` and add the corresponding usage string to `helper/Info.plist`. Do not bind Info.plist into the CLI Mach-O via linker `-sectcreate` — empirically tested, doesn't fix the responsible-process attribution. Related: see [[feedback_push_vs_pr]] for unrelated push/PR convention; nothing else cross-references yet.
-
-<!-- END CLAUDE MEMORY IMPORT: -Users-omarshahine-GitHub-apple-pim -->
+- [docs/agent-notes/project-memory.md](docs/agent-notes/project-memory.md): read when changing Calendar/Reminder recurrence, Mail CLI engines or JXA, or Reminders subtasks, sections, tags, flags and private writes (EventKit `parentID` is a dead end; never test private writes on real lists).
+- [docs/agent-notes/mail-attachment-policy.md](docs/agent-notes/mail-attachment-policy.md): read before touching mail attachments or any mail action that reads local files. Default-deny stays; the hard denylist always wins.
+- [docs/agent-notes/tcc-helper-app.md](docs/agent-notes/tcc-helper-app.md): read when working on TCC permissions, `helper/`, or routing in `lib/cli-runner.js`, or when adding an EventKit/Contacts CLI.
+- [docs/agent-notes/push-vs-pr.md](docs/agent-notes/push-vs-pr.md): when Omar says "push", he means `git push`, not "open a PR". If it could mean either, ask.
