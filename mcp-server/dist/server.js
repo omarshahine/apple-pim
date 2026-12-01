@@ -49942,6 +49942,7 @@ var agentDXProperties = {
     description: "If true, validate inputs and return a preview of what the operation would do without executing it. Only applies to mutation actions (create, update, delete, send, etc.)."
   }
 };
+var availabilityValues = ["busy", "free", "tentative", "unavailable"];
 var tools = [
   {
     name: "calendar",
@@ -49969,7 +49970,8 @@ var tools = [
         duration: { type: "number", description: "Duration in minutes (create)" },
         location: { type: "string", description: "Event location" },
         notes: { type: "string", description: "Event notes" },
-        allDay: { type: "boolean", description: "All-day event" },
+        allDay: { type: "boolean", description: "All-day event (create). On update, true makes the event all-day and false makes it timed; omit to leave it unchanged" },
+        availability: { type: "string", enum: availabilityValues, description: "Availability (create/update): busy, free, tentative, or unavailable. Omit for EventKit's default on create, or to leave it unchanged on update" },
         alarm: { type: "array", items: { type: "number" }, description: "Alarm minutes before event" },
         url: { type: "string", description: "URL" },
         attendees: {
@@ -50004,6 +50006,7 @@ var tools = [
               notes: { type: "string" },
               url: { type: "string" },
               allDay: { type: "boolean" },
+              availability: { type: "string", enum: availabilityValues },
               alarm: { type: "array", items: { type: "number" } },
               attendees: {
                 type: "array",
@@ -50423,7 +50426,8 @@ var WRAPPER_KEYS = /* @__PURE__ */ new Set([
   "status",
   "success",
   "error",
-  "output"
+  "output",
+  "verification"
 ]);
 function pickFields(obj, fields) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return obj;
@@ -50635,6 +50639,15 @@ function withAgentDX(toolName, handler) {
         description: schema.description
       };
     }
+    if (toolName === "calendar" && (args.action === "create" || args.action === "update")) {
+      if (args.allDay !== void 0 && typeof args.allDay !== "boolean") {
+        throw new Error("allDay must be a boolean");
+      }
+      const values = toolSchemaMap.calendar.inputSchema.properties.availability.enum;
+      if (args.availability !== void 0 && !values.includes(args.availability)) {
+        throw new Error("Invalid availability (expected " + values.join(", ") + ")");
+      }
+    }
     if (args.dryRun) {
       if (isMutation(toolName, args.action)) {
         return buildDryRunResponse(toolName, args);
@@ -50657,12 +50670,13 @@ function buildCalendarDeleteArgs(args) {
 function buildCalendarCreateArgs(args, targetCalendar) {
   const cliArgs = ["create", "--title", args.title, "--start", args.start];
   if (args.end) cliArgs.push("--end", args.end);
-  if (args.duration) cliArgs.push("--duration", String(args.duration));
+  else if (args.duration != null) cliArgs.push("--duration", String(args.duration));
   if (targetCalendar) cliArgs.push("--calendar", targetCalendar);
   if (args.location) cliArgs.push("--location", args.location);
   if (args.notes) cliArgs.push("--notes", args.notes);
   if (args.url) cliArgs.push("--url", args.url);
   if (args.allDay) cliArgs.push("--all-day");
+  if (args.availability) cliArgs.push("--availability", args.availability);
   if (args.alarm) {
     for (const minutes of args.alarm) {
       const val = Math.abs(Number(minutes));
@@ -50685,6 +50699,9 @@ function buildCalendarUpdateArgs(args) {
   if (args.location) cliArgs.push("--location", args.location);
   if (args.notes) cliArgs.push("--notes", args.notes);
   if (args.url) cliArgs.push("--url", args.url);
+  if (args.allDay === true) cliArgs.push("--all-day");
+  if (args.allDay === false) cliArgs.push("--no-all-day");
+  if (args.availability) cliArgs.push("--availability", args.availability);
   if (args.recurrence) cliArgs.push("--recurrence", JSON.stringify(args.recurrence));
   if (args.attendees) cliArgs.push("--attendees", JSON.stringify(args.attendees));
   if (args.futureEvents) cliArgs.push("--future-events");

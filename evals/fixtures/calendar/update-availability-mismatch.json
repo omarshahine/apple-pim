@@ -1,0 +1,24 @@
+{
+  "success": true,
+  "message": "Event updated successfully",
+  "event": {
+    "id": "E9999-AVAIL",
+    "title": "Focus Block",
+    "startDate": "2026-03-16T16:00:00Z",
+    "endDate": "2026-03-16T18:00:00Z",
+    "isAllDay": false,
+    "calendar": "Holidays",
+    "availability": "notSupported"
+  },
+  "verification": {
+    "requestedStart": "2026-03-16T16:00:00Z",
+    "storedStart": "2026-03-16T16:00:00Z",
+    "startMatch": true,
+    "storedEnd": "2026-03-16T18:00:00Z",
+    "endMatch": true,
+    "requestedAvailability": "free",
+    "storedAvailability": "notSupported",
+    "availabilityMatch": false,
+    "allFieldsMatch": false
+  }
+}

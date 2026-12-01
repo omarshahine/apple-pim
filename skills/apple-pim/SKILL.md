@@ -166,6 +166,7 @@ Override path with `trustedSenders` parameter: `mail({ action: "auth_check", id:
 4. **Check `allowsContentModifications`** before attempting writes
 5. **Use `calendar` with action `batch_create`** when creating multiple events for efficiency
 6. **Read `availability`** for free/busy: `busy`, `free`, `tentative`, `unavailable`, or `notSupported`
+7. **Set `availability`** on create/update with `busy`, `free`, `tentative`, or `unavailable`; on update, `allDay: true`/`false` sets or clears all-day. Check `verification.allFieldsMatch`: `availabilityMatch: false` means the calendar did not store it
 
 ### EKSpan for Recurring Events
 

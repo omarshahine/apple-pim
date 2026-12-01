@@ -92,6 +92,60 @@ describe("Category 1: Tool Call Correctness", () => {
     });
   });
 
+  describe("all-day and availability", () => {
+    const runCalendar = async (args) => {
+      const mockCLI = createMockCLI({});
+      await handleCalendar(args, mockCLI);
+      return mockCLI.mock.calls[0][1];
+    };
+
+    it("passes --availability on create and never --no-all-day", async () => {
+      const args = await runCalendar({
+        action: "create", title: "Focus", start: "2026-03-15T10:00:00", availability: "free", allDay: false,
+      });
+      expect(argsPairPresent(args, "--availability", "free")).toBe(true);
+      expect(args).not.toContain("--all-day");
+      expect(args).not.toContain("--no-all-day");
+    });
+
+    it("maps update allDay true/false to --all-day/--no-all-day", async () => {
+      expect(await runCalendar({ action: "update", id: "E003", allDay: true })).toContain("--all-day");
+      const timed = await runCalendar({ action: "update", id: "E003", allDay: false });
+      expect(timed).toContain("--no-all-day");
+      expect(timed).not.toContain("--all-day");
+    });
+
+    it("passes --availability on update and leaves all-day alone when omitted", async () => {
+      const args = await runCalendar({ action: "update", id: "E003", availability: "tentative" });
+      expect(argsPairPresent(args, "--availability", "tentative")).toBe(true);
+      expect(args).not.toContain("--all-day");
+      expect(args).not.toContain("--no-all-day");
+    });
+
+    it("passes a zero-length event as duration 0", async () => {
+      const args = await runCalendar({
+        action: "create", title: "Deadline", start: "2026-03-15T17:00:00", duration: 0,
+      });
+      expect(argsPairPresent(args, "--duration", "0")).toBe(true);
+    });
+
+    it("passes a zero-length event as end equal to start", async () => {
+      const args = await runCalendar({
+        action: "create", title: "Deadline", start: "2026-03-15T17:00:00", end: "2026-03-15T17:00:00",
+      });
+      expect(argsPairPresent(args, "--end", "2026-03-15T17:00:00")).toBe(true);
+    });
+  });
+
+  it("passes batch-create availability in the event JSON", async () => {
+    const events = [{ title: "Focus", start: "2026-03-15T10:00:00", availability: "free" }];
+    const mockCLI = createMockCLI({});
+    await handleCalendar({ action: "batch_create", events }, mockCLI);
+    expect(mockCLI).toHaveBeenCalledWith("calendar-cli", [
+      "batch-create", "--json", JSON.stringify(events),
+    ]);
+  });
+
   describe("recurrence serialization", () => {
     it("serializes recurrence as JSON string", () => {
       const recurrence = { frequency: "weekly", daysOfTheWeek: ["monday"] };

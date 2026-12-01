@@ -13,6 +13,15 @@ cases:
         path: "verification.allFieldsMatch"
         value: false
 
+  - id: availability-mismatch-visible
+    tool: calendar
+    description: "An availability the calendar did not store shows as availabilityMatch false"
+    fixture: "calendar/update-availability-mismatch"
+    assert:
+      nested:
+        path: "verification.availabilityMatch"
+        value: false
+
   - id: field-selection-preserves-verification
     tool: calendar
     description: "Field selection keeps verification block on create"

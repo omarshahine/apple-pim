@@ -38,17 +38,24 @@ Use `calendar` with action `search` to find events by title, notes, or location:
 ### Create Event
 Use `calendar` with action `create` to create a new event:
 - Required: `title`, `start` (date/time)
-- Optional: `end` OR `duration` (minutes), `calendar`, `location`, `notes`, `allDay`, `alarm` (minutes before), `url`, `recurrence`
+- Optional: `end` OR `duration` (minutes), `calendar`, `location`, `notes`, `allDay`, `availability`, `alarm` (minutes before), `url`, `recurrence`
+- Availability values are `busy`, `free`, `tentative`, and `unavailable`. Omit `availability` for EventKit's default.
+- A create that requests availability includes `availabilityMatch` in `verification`. Check it to see whether the stored value matched.
+- Zero-length event (a deadline or marker): pass `duration: 0` or `end` equal to `start`. An omitted `duration` (and no `end`) gives one hour, so a client that fills omitted numbers with 0 must leave `duration` out to get the default
 
 ### Batch Create
 Use `calendar` with action `batch_create` to create multiple events in one transaction:
 - Required: `events` (array of event objects, each with at least `title` and `start`)
+- Each event can include `availability` using the same values as a single create.
 - More efficient for bulk operations (e.g., scheduling a week of meetings)
 
 ### Update Event
 Use `calendar` with action `update` to modify an existing event:
 - Required: `id` (event ID from list/search)
-- Optional: `title`, `start`, `end`, `location`, `notes`, `url`, `recurrence`, `futureEvents`
+- Optional: `title`, `start`, `end`, `location`, `notes`, `url`, `allDay`, `availability`, `recurrence`, `futureEvents`
+- Convert an all-day event to a timed one: `allDay: false, start: "2026-03-20 09:00", end: "2026-03-20 10:00"`. Convert a timed event to all-day: `allDay: true, start: "2026-03-20"`. Omit `allDay` to leave it unchanged; alone, it keeps the existing date range
+- `availability`: `busy`, `free`, `tentative`, or `unavailable`; omit to leave it unchanged
+- Verification includes `allDayMatch` or `availabilityMatch` for each requested setting. If a saved event reports `storedAvailability: "notSupported"`, the availability check reports `false`.
 - For recurring events: use `futureEvents: true` to apply changes to all future occurrences
 - To remove recurrence: set `recurrence.frequency` to `"none"`
 

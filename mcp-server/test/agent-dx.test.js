@@ -29,6 +29,25 @@ describe("withAgentDX", () => {
     });
   });
 
+  it("rejects malformed calendar write options before handling or previewing", async () => {
+    const handler = vi.fn();
+    const runCLI = vi.fn();
+    const wrapped = withAgentDX("calendar", handler);
+    const availabilityError = "Invalid availability (expected busy, free, tentative, unavailable)";
+    for (const action of ["create", "update"]) {
+      for (const dryRun of [false, true]) {
+        await expect(wrapped({ action, dryRun, allDay: "false" }, runCLI))
+          .rejects.toThrow("allDay must be a boolean");
+        for (const availability of ["", "FREE", "maybe", null, false, 1, ["free"]]) {
+          await expect(wrapped({ action, dryRun, availability }, runCLI))
+            .rejects.toThrow(availabilityError);
+        }
+      }
+    }
+    expect(handler).not.toHaveBeenCalled();
+    expect(runCLI).not.toHaveBeenCalled();
+  });
+
   describe("dryRun", () => {
     it("returns dry-run response for mutations without calling handler", async () => {
       const handler = vi.fn();
