@@ -26,6 +26,46 @@ cases:
     expect:
       cli_args_contain: ["--all-day"]
 
+  - id: cal-create-zero-duration
+    tool: calendar
+    description: "A zero duration is passed, not dropped"
+    input: { action: create, title: "Deadline", start: "2026-03-15T17:00:00", duration: 0 }
+    expect:
+      cli_args_pairs:
+        - ["--duration", "0"]
+
+  - id: cal-create-availability
+    tool: calendar
+    description: "Availability is passed on create; allDay false sends no all-day flag"
+    input: { action: create, title: "Focus", start: "2026-03-15T10:00:00", availability: "free", allDay: false }
+    expect:
+      cli_args_pairs:
+        - ["--availability", "free"]
+      cli_args_absent: ["--all-day", "--no-all-day"]
+
+  - id: cal-update-all-day
+    tool: calendar
+    description: "allDay true on update makes the event all-day"
+    input: { action: update, id: "E003", allDay: true }
+    expect:
+      cli_args_contain: ["--all-day"]
+
+  - id: cal-update-not-all-day
+    tool: calendar
+    description: "allDay false on update makes the event timed"
+    input: { action: update, id: "E003", allDay: false, start: "2026-03-15T09:00:00", end: "2026-03-15T10:00:00" }
+    expect:
+      cli_args_contain: ["--no-all-day"]
+
+  - id: cal-update-availability
+    tool: calendar
+    description: "Availability is passed on update; omitted allDay leaves it unchanged"
+    input: { action: update, id: "E003", availability: "tentative" }
+    expect:
+      cli_args_pairs:
+        - ["--availability", "tentative"]
+      cli_args_absent: ["--all-day", "--no-all-day"]
+
   - id: cal-create-recurrence
     tool: calendar
     description: "Recurrence serialized as JSON"

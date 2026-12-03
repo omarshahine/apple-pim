@@ -354,6 +354,30 @@ func availabilityString(_ availability: EKEventAvailability) -> String {
     }
 }
 
+/// The availability values a write accepts: the read vocabulary minus notSupported.
+enum AvailabilityChoice: String, CaseIterable, ExpressibleByArgument {
+    case busy
+    case free
+    case tentative
+    case unavailable
+
+    var eventKit: EKEventAvailability {
+        switch self {
+        case .busy: return .busy
+        case .free: return .free
+        case .tentative: return .tentative
+        case .unavailable: return .unavailable
+        }
+    }
+}
+
+func parseAvailability(_ value: String) throws -> AvailabilityChoice {
+    guard let choice = AvailabilityChoice(rawValue: value) else {
+        throw CLIError.invalidInput("Invalid availability: \(value) (expected busy, free, tentative, or unavailable)")
+    }
+    return choice
+}
+
 func participantStatusString(_ status: EKParticipantStatus) -> String {
     switch status {
     case .unknown: return "unknown"
@@ -381,23 +405,36 @@ func participantRoleString(_ role: EKParticipantRole) -> String {
 
 // MARK: - Write Verification
 
-/// Build a verification dict comparing requested inputs against stored event values.
-/// Gives calling agents an immediate signal if date parsing produced wrong times.
-func buildVerification(event: EKEvent, requestedStart: String, requestedEnd: String?, requestedCalendar: String?) -> [String: Any] {
+/// All-day verification uses the local date. Timed comparisons allow less than one second for rounding.
+func datesMatch(stored: Date, requested: Date, allDay: Bool) -> Bool {
+    if allDay {
+        return Calendar.current.isDate(stored, inSameDayAs: requested)
+    }
+    return abs(stored.timeIntervalSince(requested)) < 1.0
+}
+
+/// Compare requested inputs with the saved event and report each mismatch.
+func buildVerification(
+    event: EKEvent,
+    requestedStart: String,
+    requestedEnd: String?,
+    requestedCalendar: String?,
+    requestedAllDay: Bool? = nil,
+    requestedAvailability: AvailabilityChoice? = nil
+) -> [String: Any] {
     let storedStart = formatDate(event.startDate)
     let storedEnd = formatDate(event.endDate)
 
-    // Re-parse the requested strings to compare as Date values (tolerating 1s for rounding)
     let startMatch: Bool
     if let requestedDate = parseDate(requestedStart) {
-        startMatch = abs(event.startDate.timeIntervalSince(requestedDate)) < 1.0
+        startMatch = datesMatch(stored: event.startDate, requested: requestedDate, allDay: event.isAllDay)
     } else {
         startMatch = false
     }
 
     let endMatch: Bool
     if let reqEnd = requestedEnd, let requestedDate = parseDate(reqEnd) {
-        endMatch = abs(event.endDate.timeIntervalSince(requestedDate)) < 1.0
+        endMatch = datesMatch(stored: event.endDate, requested: requestedDate, allDay: event.isAllDay)
     } else {
         // No explicit end requested (duration or default used), skip end verification
         endMatch = true
@@ -407,9 +444,14 @@ func buildVerification(event: EKEvent, requestedStart: String, requestedEnd: Str
     if let reqCal = requestedCalendar {
         let storedCal = event.calendar?.title ?? ""
         calendarMatch = storedCal.lowercased() == reqCal.lowercased()
+            || event.calendar?.calendarIdentifier == reqCal
     } else {
         calendarMatch = true
     }
+
+    let allDayMatch = requestedAllDay.map { $0 == event.isAllDay } ?? true
+    let storedAvailability = availabilityString(event.availability)
+    let availabilityMatch = requestedAvailability.map { $0.rawValue == storedAvailability } ?? true
 
     var dict: [String: Any] = [
         "requestedStart": requestedStart,
@@ -417,7 +459,7 @@ func buildVerification(event: EKEvent, requestedStart: String, requestedEnd: Str
         "startMatch": startMatch,
         "storedEnd": storedEnd,
         "endMatch": endMatch,
-        "allFieldsMatch": startMatch && endMatch && calendarMatch
+        "allFieldsMatch": startMatch && endMatch && calendarMatch && allDayMatch && availabilityMatch
     ]
 
     // Only include optional fields when they were explicitly requested
@@ -428,6 +470,16 @@ func buildVerification(event: EKEvent, requestedStart: String, requestedEnd: Str
         dict["requestedCalendar"] = reqCal
         dict["storedCalendar"] = event.calendar?.title ?? ""
         dict["calendarMatch"] = calendarMatch
+    }
+    if let reqAllDay = requestedAllDay {
+        dict["requestedAllDay"] = reqAllDay
+        dict["storedAllDay"] = event.isAllDay
+        dict["allDayMatch"] = allDayMatch
+    }
+    if let reqAvailability = requestedAvailability {
+        dict["requestedAvailability"] = reqAvailability.rawValue
+        dict["storedAvailability"] = storedAvailability
+        dict["availabilityMatch"] = availabilityMatch
     }
 
     return dict
@@ -930,6 +982,9 @@ struct CreateEvent: AsyncParsableCommand {
     @Flag(name: .long, help: "All-day event")
     var allDay: Bool = false
 
+    @Option(name: .long, help: "Availability: busy, free, tentative, or unavailable (default: EventKit's)")
+    var availability: AvailabilityChoice?
+
     @Option(name: .long, help: "Alarm minutes before event (can specify multiple)")
     var alarm: [Int] = []
 
@@ -967,6 +1022,9 @@ struct CreateEvent: AsyncParsableCommand {
         event.endDate = endDate
         event.isAllDay = allDay
         event.calendar = try resolveTargetCalendar(explicit: calendar, config: config)
+        if let choice = availability {
+            event.availability = choice.eventKit
+        }
 
         if let loc = location {
             event.location = loc
@@ -1003,7 +1061,9 @@ struct CreateEvent: AsyncParsableCommand {
                 event: event,
                 requestedStart: start,
                 requestedEnd: end,
-                requestedCalendar: calendar
+                requestedCalendar: calendar,
+                requestedAllDay: allDay ? true : nil,
+                requestedAvailability: availability
             )
         ])
     }
@@ -1012,7 +1072,15 @@ struct CreateEvent: AsyncParsableCommand {
 struct UpdateEvent: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "update",
-        abstract: "Update an existing event"
+        abstract: "Update an existing event",
+        discussion: """
+            Convert an all-day event to a timed one:
+              calendar-cli update --id "<event-id>" --no-all-day \\
+                --start "2026-03-20 09:00" --end "2026-03-20 10:00"
+
+            Convert a timed event to all-day:
+              calendar-cli update --id "<event-id>" --all-day --start "2026-03-20"
+            """
     )
 
     @OptionGroup var pimOptions: PIMOptions
@@ -1038,6 +1106,12 @@ struct UpdateEvent: AsyncParsableCommand {
     @Option(name: .long, help: "New URL")
     var url: String?
 
+    @Flag(name: .long, inversion: .prefixedNo, help: "Make the event all-day, or timed with --no-all-day; alone it keeps the existing date range, so pass --start and --end to retime (default: unchanged)")
+    var allDay: Bool?
+
+    @Option(name: .long, help: "New availability: busy, free, tentative, or unavailable")
+    var availability: AvailabilityChoice?
+
     @Option(name: .long, help: "Recurrence rule as JSON (e.g., '{\"frequency\":\"weekly\",\"interval\":1}')")
     var recurrence: String?
 
@@ -1062,17 +1136,9 @@ struct UpdateEvent: AsyncParsableCommand {
         if let newTitle = title {
             event.title = newTitle
         }
-        if let newStart = start {
-            guard let date = parseDate(newStart) else {
-                throw CLIError.invalidInput("Invalid start date: \(newStart)")
-            }
-            event.startDate = date
-        }
-        if let newEnd = end {
-            guard let date = parseDate(newEnd) else {
-                throw CLIError.invalidInput("Invalid end date: \(newEnd)")
-            }
-            event.endDate = date
+        try applyScheduleChanges(to: event, allDay: allDay, start: start, end: end)
+        if let choice = availability {
+            event.availability = choice.eventKit
         }
         if let newLocation = location {
             event.location = newLocation
@@ -1113,17 +1179,37 @@ struct UpdateEvent: AsyncParsableCommand {
             "event": eventToDict(event)
         ]
 
-        // Include verification when start or end was updated
-        if start != nil || end != nil {
+        if start != nil || end != nil || allDay != nil || availability != nil {
             result["verification"] = buildVerification(
                 event: event,
                 requestedStart: start ?? ISO8601DateFormatter().string(from: event.startDate),
                 requestedEnd: end,
-                requestedCalendar: nil
+                requestedCalendar: nil,
+                requestedAllDay: allDay,
+                requestedAvailability: availability
             )
         }
 
         outputJSON(result)
+    }
+}
+
+/// EventKit interprets the date setters in the event's current all-day mode.
+func applyScheduleChanges(to event: EKEvent, allDay: Bool?, start: String?, end: String?) throws {
+    if let newAllDay = allDay, newAllDay != event.isAllDay {
+        event.isAllDay = newAllDay
+    }
+    if let newStart = start {
+        guard let date = parseDate(newStart) else {
+            throw CLIError.invalidInput("Invalid start date: \(newStart)")
+        }
+        event.startDate = date
+    }
+    if let newEnd = end {
+        guard let date = parseDate(newEnd) else {
+            throw CLIError.invalidInput("Invalid end date: \(newEnd)")
+        }
+        event.endDate = date
     }
 }
 
@@ -1180,6 +1266,7 @@ struct BatchEventInput: Codable {
     let alarm: [Int]?
     let recurrence: RecurrenceJSON?
     let attendees: [AttendeeJSON]?
+    var availability: String? = nil
 }
 
 func decodeBatchEvents(_ json: String) throws -> [BatchEventInput] {
@@ -1248,6 +1335,9 @@ struct BatchCreateEvent: AsyncParsableCommand {
                 event.endDate = endDate
                 event.isAllDay = eventInput.allDay ?? false
                 event.calendar = try resolveTargetCalendar(explicit: eventInput.calendar, config: config)
+                if let value = eventInput.availability {
+                    event.availability = try parseAvailability(value).eventKit
+                }
 
                 if let loc = eventInput.location {
                     event.location = loc
