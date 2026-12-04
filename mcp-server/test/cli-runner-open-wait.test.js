@@ -101,15 +101,22 @@ onMac("launchHelper when open -W cannot wait", () => {
     ).resolves.toEqual({ authorization: "authorized" });
   });
 
-  it("rejects a completed success:false payload, since the exit code is gone", async () => {
+  it("rejects a CLI failure using its marker exit code and error payload", async () => {
     setup();
     await expect(
       run({
         FAKE_OPEN_RC: "1",
         FAKE_OPEN_ERR: KEVENT,
         FAKE_PAYLOAD: '{"success":false,"error":"SMTP auth failed"}',
+        FAKE_CLI_RC: "1",
       }),
     ).rejects.toThrow("SMTP auth failed");
+  });
+
+  it("preserves indexed partial batch results when the CLI exited successfully", async () => {
+    setup();
+    const partial = { success: false, createdCount: 1, errors: [{ index: 1, error: "Invalid start date" }] };
+    await expect(run({ FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT, FAKE_PAYLOAD: JSON.stringify(partial) })).resolves.toEqual(partial);
   });
 
   it("holds a timed-out helper until its dispatcher has stopped", async () => {

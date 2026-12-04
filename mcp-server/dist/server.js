@@ -49787,7 +49787,12 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
       const helperCode = completionCode ?? code;
       const isFailure = helperCode !== 0 || stdout === "" && stderr !== "" || openCouldNotWait && stdout === "";
       if (isFailure) {
-        let msg = stderr || (openCouldNotWait ? "" : openStderr) || `Helper exited with code ${helperCode}`;
+        let payloadError;
+        try {
+          payloadError = JSON.parse(stdout)?.error;
+        } catch {
+        }
+        let msg = stderr || payloadError || (openCouldNotWait ? "" : openStderr) || `Helper exited with code ${helperCode}`;
         if (msg.includes("-1712")) {
           msg = "Apple PIM Helper did not respond (Launch Services error -1712). A previous helper instance is likely stuck \u2014 usually on an unanswered permission dialog. It has been scheduled for cleanup; retry this call. If it persists, run scripts/doctor.sh.";
         }
@@ -49799,10 +49804,6 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
         parsed = JSON.parse(stdout);
       } catch {
         resolve2({ success: true, output: stdout });
-        return;
-      }
-      if (openCouldNotWait && parsed && parsed.success === false) {
-        reject(new Error(parsed.error || stderr || "Helper CLI reported failure"));
         return;
       }
       resolve2(parsed);
