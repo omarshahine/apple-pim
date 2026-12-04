@@ -722,7 +722,7 @@ struct DueWindowOptions: ParsableArguments {
                   calendar.dateComponents([.day], from: today, to: date).day == offset else {
                 throw ValidationError("\(name) cannot be represented by this calendar")
             }
-            return date
+            return calendar.startOfDay(for: date)
         }
         var lower: Date?, upper: Date?
         if let lastDays {

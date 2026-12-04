@@ -4,6 +4,14 @@ import { handleCalendar } from "../../lib/handlers/calendar.js";
 import { handleReminder } from "../../lib/handlers/reminder.js";
 import { handleContact } from "../../lib/handlers/contact.js";
 import { handleMail } from "../../lib/handlers/mail.js";
+import { tools } from "../../lib/schemas.js";
+
+it("advertises nonnegative integer reminder day bounds", () => {
+  const schema = tools.find((tool) => tool.name === "reminder").inputSchema.properties;
+  for (const key of ["lastDays", "nextDays"]) {
+    expect(schema[key]).toMatchObject({ type: "integer", minimum: 0 });
+  }
+});
 
 for (const [tool, handler, args] of [
   ["calendar", handleCalendar, { action: "create", title: "Sample" }],

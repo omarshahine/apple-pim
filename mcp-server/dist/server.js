@@ -50173,8 +50173,8 @@ var tools = [
           description: "Filter reminders by time (items)"
         },
         completed: { type: "boolean", description: "Include completed reminders" },
-        lastDays: { type: "number", description: "items/search: due from N days ago (inclusive local day). Intersects named filters, excludes undated reminders, applied before limit." },
-        nextDays: { type: "number", description: "items/search: due through N days ahead (inclusive local day). Intersects named filters, excludes undated reminders, applied before limit." },
+        lastDays: { type: "integer", minimum: 0, description: "items/search: due from N days ago (inclusive local day). Intersects named filters, excludes undated reminders, applied before limit." },
+        nextDays: { type: "integer", minimum: 0, description: "items/search: due through N days ahead (inclusive local day). Intersects named filters, excludes undated reminders, applied before limit." },
         limit: { type: "number", description: "Maximum results" },
         query: { type: "string", description: "Search query (search)" },
         title: { type: "string", description: "Reminder title (create/update/add_subtask)" },

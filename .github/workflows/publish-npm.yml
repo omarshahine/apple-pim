@@ -111,8 +111,9 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           URL="https://registry.npmjs.org/apple-pim-cli/${VERSION}"
           deadline=$((SECONDS + 300))
-          while (( SECONDS < deadline )); do
+          while true; do
             remaining=$((deadline - SECONDS))
+            (( remaining > 0 )) || break
             status=0
             if curl --max-time "$remaining" -fsS -H 'Cache-Control: no-cache' "$URL" -o manifest.json; then
               PUBLISHED=$(node -p "require('./manifest.json').version")

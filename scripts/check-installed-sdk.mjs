@@ -1,17 +1,35 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-const root = "openclaw/node_modules/openclaw";
+const root = resolve("openclaw/node_modules/openclaw");
 const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
-const dist = join(root, "dist");
-const files = readdirSync(dist, { recursive: true }).filter((file) => /\.(?:m?js|[cm]?ts)$/.test(file));
-if (!files.some((file) => file.startsWith("plugin-sdk/channel-ingress-runtime."))) {
-  throw new Error("Installed SDK has no channel ingress runtime");
+const sdk = await import(pathToFileURL(join(root, "dist/plugin-sdk/channel-ingress-runtime.js")).href);
+if (typeof sdk.defineStableChannelIngressIdentity !== "function" || typeof sdk.resolveChannelMessageIngress !== "function") {
+  throw new Error("Installed SDK is missing the channel ingress runtime exports");
 }
-const missing = new Set(["defineStableChannelIngressIdentity", "resolveChannelMessageIngress", "minIdentifierAuthentication"]);
-for (const file of files) {
-  const text = readFileSync(join(dist, file), "utf8");
-  for (const symbol of missing) if (text.includes(symbol)) missing.delete(symbol);
+const address = "sender@example.com";
+const identity = sdk.defineStableChannelIngressIdentity({
+  key: "email", normalize: (value) => value.trim().toLowerCase(),
+  sensitivity: "pii", authentication: "verified",
+});
+// Both positive and negative cases matter: an ignored policy must fail whether
+// the runtime defaults to admitting everything or blocking everything.
+for (const [authentication, minimum, admission] of [
+  ["unverified", "unverified", "dispatch"],
+  ["unverified", "verified", "drop"],
+  ["verified", "verified", "dispatch"],
+]) {
+  const result = await sdk.resolveChannelMessageIngress({
+    channelId: "synthetic", accountId: "synthetic", identity,
+    subject: { stableId: address, authentication: { email: authentication } },
+    conversation: { kind: "direct", id: "synthetic" },
+    event: { kind: "message", authMode: "inbound", mayPair: false },
+    policy: { dmPolicy: "allowlist", groupPolicy: "disabled", minIdentifierAuthentication: minimum },
+    allowFrom: [address],
+  });
+  if (result?.ingress?.admission !== admission) {
+    throw new Error("Installed SDK does not enforce minIdentifierAuthentication");
+  }
 }
-if (missing.size) throw new Error(`Installed SDK missing: ${[...missing].join(", ")}`);
 console.log(version);

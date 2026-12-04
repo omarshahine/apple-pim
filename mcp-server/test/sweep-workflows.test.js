@@ -9,6 +9,43 @@ import { load } from "js-yaml";
 const root = resolve(import.meta.dirname, "../..");
 const workflow = (name) => load(readFileSync(join(root, `.github/workflows/${name}.yml`), "utf8"));
 
+for (const kind of ["declarations-only", "ignores-policy", "working-runtime"]) {
+  it(`checks installed SDK runtime behavior: ${kind}`, () => {
+    const temp = mkdtempSync(join(tmpdir(), "pim-sdk-test-"));
+    try {
+      const sdk = join(temp, "openclaw/node_modules/openclaw");
+      mkdirSync(join(sdk, "dist/plugin-sdk"), { recursive: true });
+      writeFileSync(join(sdk, "package.json"), JSON.stringify({ version: "1.0.0", type: "module" }));
+      writeFileSync(join(sdk, "dist/plugin-sdk/channel-ingress-runtime.d.ts"),
+        "declare function defineStableChannelIngressIdentity(): void; declare function resolveChannelMessageIngress(): void; type minIdentifierAuthentication = string;");
+      if (kind !== "declarations-only") {
+        const admission = kind === "working-runtime"
+          ? 'params.subject.authentication.email === "verified" || params.policy.minIdentifierAuthentication === "unverified" ? "dispatch" : "drop"'
+          : '"dispatch"';
+        writeFileSync(join(sdk, "dist/plugin-sdk/channel-ingress-runtime.js"),
+          `export const defineStableChannelIngressIdentity = value => value; export async function resolveChannelMessageIngress(params) { return { ingress: { admission: ${admission} } }; }`);
+      }
+      const run = () => execFileSync(process.execPath, [join(root, "scripts/check-installed-sdk.mjs")], { cwd: temp, encoding: "utf8", stdio: "pipe" });
+      if (kind === "working-runtime") expect(run().trim()).toBe("1.0.0");
+      else expect(run).toThrow();
+    } finally { rmSync(temp, { recursive: true, force: true }); }
+  });
+}
+
+it("does not launch curl if the registry deadline expires before remaining is computed", () => {
+  const temp = mkdtempSync(join(tmpdir(), "pim-deadline-test-"));
+  try {
+    const marker = join(temp, "curl-started");
+    writeFileSync(join(temp, "curl"), '#!/bin/bash\ntouch "$CURL_MARKER"\nexit 22\n', { mode: 0o755 });
+    const script = workflow("publish-npm").jobs.publish.steps.find((step) => step.name.startsWith("Verify the published version")).run
+      .replace('remaining=$((deadline - SECONDS))', 'SECONDS=$deadline\nremaining=$((deadline - SECONDS))');
+    expect(() => execFileSync("bash", ["-e", "-o", "pipefail", "-c", script], {
+      cwd: temp, stdio: "pipe", env: { ...process.env, PATH: `${temp}:${process.env.PATH}`, CURL_MARKER: marker },
+    })).toThrow();
+    expect(existsSync(marker)).toBe(false);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
 it("entitlement parser accepts only a plist Boolean true", () => {
   const source = readFileSync(join(root, "scripts/build-helper-app.sh"), "utf8");
   const parser = source.match(/if ! printf[^\n]+python3 -c '\n([\s\S]+?)\n' "\$required"/)[1];

@@ -387,8 +387,19 @@ func buildVerification(event: EKEvent, requestedStart: String, requestedEnd: Str
     let storedStart = formatDate(event.startDate)
     let storedEnd = formatDate(event.endDate)
 
-    let startMatch = abs(event.startDate.timeIntervalSince(resolvedStart)) < 1.0
-    let endMatch = abs(event.endDate.timeIntervalSince(resolvedEnd)) < 1.0
+    var calendar = Calendar.current
+    if let zone = event.timeZone { calendar.timeZone = zone }
+    let startMatch: Bool
+    let endMatch: Bool
+    if event.isAllDay {
+        // EventKit reports the final all-day date at its last second. Compare
+        // calendar-day boundaries rather than the timed one-hour default.
+        startMatch = calendar.startOfDay(for: event.startDate) == calendar.startOfDay(for: resolvedStart)
+        endMatch = calendar.startOfDay(for: event.endDate) == calendar.startOfDay(for: resolvedEnd)
+    } else {
+        startMatch = abs(event.startDate.timeIntervalSince(resolvedStart)) < 1.0
+        endMatch = abs(event.endDate.timeIntervalSince(resolvedEnd)) < 1.0
+    }
 
     let calendarMatch: Bool
     if let targetCalendarID {
