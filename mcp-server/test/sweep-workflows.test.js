@@ -108,3 +108,36 @@ it("tap push conflicts refresh the formula and preserve a concurrent newer relea
     expect(git(tap, "rev-parse", "HEAD").trim()).toBe(git(writer, "rev-parse", "HEAD").trim());
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
+
+it("deploys unchanged site content after an unrelated main commit and skips stale content", () => {
+  const temp = mkdtempSync(join(tmpdir(), "pim-site-test-"));
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe", encoding: "utf8" }).trim();
+  try {
+    git(temp, "init", "--bare", "--initial-branch=main", "remote.git");
+    git(temp, "clone", "remote.git", "checkout");
+    const checkout = join(temp, "checkout");
+    git(checkout, "config", "user.name", "Synthetic"); git(checkout, "config", "user.email", "synthetic@example.com");
+    mkdirSync(join(checkout, "site"));
+    writeFileSync(join(checkout, "site/index.html"), "synthetic site");
+    git(checkout, "add", "site"); git(checkout, "commit", "-m", "site fixture");
+    const trigger = git(checkout, "rev-parse", "HEAD");
+    writeFileSync(join(checkout, "unrelated.txt"), "synthetic unrelated change");
+    git(checkout, "add", "unrelated.txt"); git(checkout, "commit", "-m", "unrelated fixture"); git(checkout, "push", "origin", "main");
+    const script = workflow("deploy-site").jobs.deploy.steps.find((step) => step.id === "current").run;
+    const run = () => {
+      const output = join(temp, "output");
+      writeFileSync(output, "");
+      execFileSync("bash", ["-e", "-o", "pipefail", "-c", script], {
+        cwd: checkout, stdio: "pipe", env: { ...process.env, GITHUB_SHA: trigger, GITHUB_OUTPUT: output },
+      });
+      return readFileSync(output, "utf8");
+    };
+    git(checkout, "checkout", "--detach", trigger);
+    expect(run()).toContain("deploy=true");
+    git(checkout, "checkout", "main");
+    writeFileSync(join(checkout, "site/index.html"), "newer synthetic site");
+    git(checkout, "add", "site"); git(checkout, "commit", "-m", "newer site fixture"); git(checkout, "push", "origin", "main");
+    git(checkout, "checkout", "--detach", trigger);
+    expect(run()).not.toContain("deploy=true");
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});

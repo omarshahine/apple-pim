@@ -37,9 +37,12 @@ jobs:
         id: current
         working-directory: .
         run: |
-          latest=$(git ls-remote origin refs/heads/main | cut -f1)
-          test -n "$latest"
-          if [[ "$GITHUB_SHA" == "$latest" ]]; then
+          git fetch --no-tags origin main
+          # An unrelated main commit starts no site workflow. Keep this run
+          # when its site tree is still current, even if its commit is older.
+          current_site=$(git rev-parse FETCH_HEAD:site)
+          triggering_site=$(git rev-parse HEAD:site)
+          if [[ "$triggering_site" == "$current_site" ]]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
 

@@ -45,6 +45,21 @@ describe("awaitDispatcherExit (injected pgrep)", () => {
     return d;
   };
 
+  it("runs stale recovery while waiting and retains the slot for surviving children", async () => {
+    const scratch = scratchDir();
+    let polls = 0, recoveries = 0;
+    await awaitDispatcherExit(scratch, join(scratch, "out"), join(scratch, "err"), () => false, {
+      pgrep: async () => ({ code: ++polls === 1 ? 0 : 1, out: polls === 1 ? "101\n" : "" }),
+      recoverStale: true,
+      getChildren: async (pid) => ({ code: pid === 101 ? 0 : 1, out: pid === 101 ? "102\n" : "" }),
+      isAlive: (pid) => pid === 102 && polls < 4,
+      reap: async () => { recoveries++; },
+      pollMs: 1,
+    });
+    expect(recoveries).toBeGreaterThan(0);
+    expect(polls).toBe(4);
+  });
+
   it("waits while the dispatcher is resident, then returns once it exits", async () => {
     const scratch = scratchDir();
     let calls = 0;

@@ -98,18 +98,29 @@ for f in "${BUMP_FILES[@]}"; do
 done
 bump_rollback() {
   local status=$?
+  # Cleanup failures must never prevent lock release. Preserve failed cleanup
+  # artifacts for recovery instead of requiring a desktop Trash implementation.
+  set +e
   if [ "$status" -ne 0 ]; then
-    for f in "${BUMP_FILES[@]}"; do cp "$BUMP_BACKUP/$f" "$f"; done
+    for f in "${BUMP_FILES[@]}"; do cp "$BUMP_BACKUP/$f" "$f" || status=1; done
     if [[ "$BUNDLE_EXISTED" == true ]]; then
-      cp "$BUMP_BACKUP/server.js" mcp-server/dist/server.js
+      cp "$BUMP_BACKUP/server.js" mcp-server/dist/server.js || status=1
     elif [[ -e mcp-server/dist/server.js ]]; then
-      trash mcp-server/dist/server.js
+      mv mcp-server/dist/server.js "$BUMP_BACKUP/rejected-server.js" || status=1
     fi
     echo >&2
     echo "error: bump failed; version files rolled back (nothing was changed)." >&2
   fi
-  trash "$BUMP_BACKUP"
-  rmdir "$BUMP_LOCK"
+  if ! command -v trash >/dev/null 2>&1 || ! trash "$BUMP_BACKUP" >/dev/null 2>&1; then
+    local recovery
+    recovery="$(git rev-parse --git-path apple-pim-version-recovery)"
+    if mkdir -p "$recovery" && mv "$BUMP_BACKUP" "$recovery/"; then
+      echo "note: retained version-bump recovery files in the checkout git directory" >&2
+    else
+      echo "warning: unable to move version-bump recovery files; original backup retained" >&2
+    fi
+  fi
+  rmdir "$BUMP_LOCK" || status=1
   return $status
 }
 trap bump_rollback EXIT

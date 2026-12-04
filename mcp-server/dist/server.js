@@ -49441,6 +49441,39 @@ function spawnProcess(cmd, args, opts) {
   return _spawn(cmd, args, opts);
 }
 
+// ../lib/helper-queue.js
+function createHelperQueue(launch) {
+  let chain2 = Promise.resolve();
+  return (cli, args, env, timeoutMs, binDir) => {
+    let complete, fail, expired = false;
+    const result = new Promise((resolve2, reject) => {
+      complete = resolve2;
+      fail = reject;
+    });
+    const queuedTimeout = setTimeout(() => {
+      expired = true;
+      fail(new Error("Helper queue timed out; this command was not started. An earlier operation may still be running. Resolve any permission dialog or inspect scripts/doctor.sh before another write."));
+    }, timeoutMs);
+    const invoke = async () => {
+      clearTimeout(queuedTimeout);
+      if (expired) return;
+      let release;
+      const idle = new Promise((resolve2) => {
+        release = resolve2;
+      });
+      try {
+        Promise.resolve(launch(cli, args, env, timeoutMs, binDir, { onIdle: release })).then(complete, fail);
+      } catch (error3) {
+        release();
+        fail(error3);
+      }
+      await idle;
+    };
+    chain2 = chain2.then(invoke, invoke);
+    return result;
+  };
+}
+
 // ../lib/cli-runner.js
 function probeSwiftBinDirs(extraLocations = []) {
   const locations = [
@@ -49625,17 +49658,59 @@ function fileHasContent(path2) {
     return false;
   }
 }
-async function awaitDispatcherExit(scratch, outFile, errFile, isCancelled = () => false, { pgrep = (pattern) => runQuick("/usr/bin/pgrep", ["-f", pattern]), pollMs = DISPATCHER_POLL_MS, appearGraceMs = DISPATCHER_APPEAR_GRACE_MS } = {}) {
+async function awaitDispatcherExit(scratch, outFile, errFile, isCancelled = () => false, {
+  pgrep = (pattern) => runQuick("/usr/bin/pgrep", ["-f", pattern]),
+  pollMs = DISPATCHER_POLL_MS,
+  appearGraceMs = DISPATCHER_APPEAR_GRACE_MS,
+  recoverStale = false,
+  getChildren = (pid) => runQuick("/usr/bin/pgrep", ["-P", String(pid)]),
+  isAlive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error3) {
+      return error3.code !== "ESRCH";
+    }
+  },
+  reap = reapStaleHelpers
+} = {}) {
   const pattern = escapeRegex2(scratch);
   const start = Date.now();
   let seen = false;
+  const descendants = /* @__PURE__ */ new Set();
+  const pids = (out) => out.split(/\s+/).map(Number).filter((pid) => Number.isInteger(pid) && pid > 0);
   while (!isCancelled()) {
     const { code, out } = await pgrep(pattern);
     if (code !== void 0 && code !== 0 && code !== 1) {
       await new Promise((r) => setTimeout(r, pollMs));
       continue;
     }
-    const resident = out.trim() !== "";
+    if (recoverStale) {
+      const pending = [...pids(out), ...descendants];
+      const visited = /* @__PURE__ */ new Set();
+      let inventoryValid = true;
+      while (pending.length) {
+        const pid = pending.pop();
+        if (visited.has(pid)) continue;
+        visited.add(pid);
+        const children = await getChildren(pid);
+        if (children.code !== 0 && children.code !== 1) {
+          inventoryValid = false;
+          break;
+        }
+        for (const child of pids(children.out)) {
+          descendants.add(child);
+          pending.push(child);
+        }
+      }
+      if (!inventoryValid) {
+        await new Promise((r) => setTimeout(r, pollMs));
+        continue;
+      }
+      await reap();
+    }
+    for (const pid of descendants) if (!isAlive(pid)) descendants.delete(pid);
+    const resident = out.trim() !== "" || descendants.size > 0;
     if (resident) {
       seen = true;
     } else if (seen || fileHasContent(outFile) || fileHasContent(errFile)) {
@@ -49646,25 +49721,8 @@ async function awaitDispatcherExit(scratch, outFile, errFile, isCancelled = () =
     await new Promise((r) => setTimeout(r, pollMs));
   }
 }
-var helperChain = Promise.resolve();
+var runViaHelper = createHelperQueue(launchHelper);
 var helperReadsStore = /* @__PURE__ */ new Map();
-function runViaHelper(cli, args, env, timeoutMs, binDir) {
-  let complete, fail;
-  const result = new Promise((resolve2, reject) => {
-    complete = resolve2;
-    fail = reject;
-  });
-  const invoke = async () => {
-    let release;
-    const idle = new Promise((resolve2) => {
-      release = resolve2;
-    });
-    launchHelper(cli, args, env, timeoutMs, binDir, { onIdle: release }).then(complete, fail);
-    await idle;
-  };
-  helperChain = helperChain.then(invoke, invoke);
-  return result;
-}
 async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr/bin/open", onIdle = () => {
 } } = {}) {
   let scratch;
@@ -49714,7 +49772,7 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
           `Helper timed out after ${timeoutMs}ms. The operation outcome is unknown; inspect the target before another write.`
         )
       );
-      await awaitDispatcherExit(scratch, outFile, errFile);
+      await awaitDispatcherExit(scratch, outFile, errFile, () => false, { recoverStale: true });
       cleanup();
     }, timeoutMs);
     proc.stderr.on("data", (data) => {

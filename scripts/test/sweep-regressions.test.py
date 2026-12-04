@@ -98,6 +98,33 @@ class SweepTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(b"checkout lock", result.stderr)
 
+    def test_cleanup_failure_releases_lock_and_retains_recovery_files(self):
+        env = self.make_bump_fixture()
+        self.fixture("bin/trash", "#!/bin/sh\nexit 1\n", True)
+        self.fixture("mcp-server/dist/server.js", 'name: "apple-pim-mcp",\nversion: "1.0.0",\n')
+        result = subprocess.run(["bash", str(self.root / "scripts/bump-version.sh"), "2.0.0"], env=env, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / ".git/apple-pim-version.lock").exists())
+        self.assertTrue(list((self.root / ".git/apple-pim-version-recovery").glob("*/server.js")))
+
+    def test_absent_bundle_rolls_back_without_trash(self):
+        env = self.make_bump_fixture()
+        self.fixture("bin/trash", "#!/bin/sh\nexit 127\n", True)
+        (self.root / "mcp-server/dist").mkdir()
+        result = subprocess.run(["bash", str(self.root / "scripts/bump-version.sh"), "2.0.0"], env=env, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "mcp-server/dist/server.js").exists())
+        self.assertFalse((self.root / ".git/apple-pim-version.lock").exists())
+
+    def test_successful_bump_stays_successful_when_trash_fails(self):
+        env = self.make_bump_fixture()
+        self.fixture("bin/trash", "#!/bin/sh\nexit 1\n", True)
+        self.fixture("mcp-server/dist/server.js", 'name: "apple-pim-mcp",\nversion: "1.0.0",\n')
+        self.fixture("bin/npm", '#!/bin/sh\nprintf \'name: "apple-pim-mcp",\\nversion: "2.0.0",\\n\' > dist/server.js\n', True)
+        result = subprocess.run(["bash", str(self.root / "scripts/bump-version.sh"), "2.0.0"], env=env, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.root / ".git/apple-pim-version.lock").exists())
+
     def test_version_check_preserves_whitespace(self):
         self.make_bump_fixture()
         self.fixture("mcp-server/dist/server.js", 'name: "apple-pim-mcp",\nversion: "1.0.0",\n')
