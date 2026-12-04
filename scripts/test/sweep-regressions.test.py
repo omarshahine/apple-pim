@@ -64,6 +64,19 @@ class SweepTests(unittest.TestCase):
         result = self.run_script("scripts/build-helper-app.sh", "--stage", "")
         self.assertEqual(result.returncode, 2, result.stderr)
 
+    def test_signed_install_does_not_invoke_python(self):
+        source, dest = self.root / "source", self.root / "destination"
+        source.mkdir()
+        for name in ["calendar-cli", "reminder-cli", "contacts-cli", "mail-cli"]:
+            (source / name).write_text("synthetic binary")
+        self.fixture("bin/python3", '#!/bin/sh\necho invoked > "$PYTHON_MARKER"\nexit 97\n', True)
+        marker = self.root / "python-invoked"
+        env = {**os.environ, "PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"], "PYTHON_MARKER": str(marker)}
+        result = subprocess.run(["bash", "-c", 'source "$1"; pim_install_verified "$2" "$3"', "test",
+                                 str(ROOT / "scripts/fetch-signed-clis.sh"), str(source), str(dest)], env=env, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(marker.exists())
+
     def make_bump_fixture(self):
         for name in ["bump-version.sh", "check-versions.sh"]:
             target = self.root / "scripts" / name

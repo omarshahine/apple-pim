@@ -109,7 +109,7 @@ it("tap push conflicts refresh the formula and preserve a concurrent newer relea
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
 
-it("deploys unchanged site content after an unrelated main commit and skips stale content", () => {
+it("deploys current main even when an old run displaced a newer pending deployment", () => {
   const temp = mkdtempSync(join(tmpdir(), "pim-site-test-"));
   const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe", encoding: "utf8" }).trim();
   try {
@@ -133,11 +133,21 @@ it("deploys unchanged site content after an unrelated main commit and skips stal
       return readFileSync(output, "utf8");
     };
     git(checkout, "checkout", "--detach", trigger);
-    expect(run()).toContain("deploy=true");
+    expect(run()).toContain("revision=");
+    expect(git(checkout, "rev-parse", "HEAD")).toBe(git(checkout, "rev-parse", "origin/main"));
     git(checkout, "checkout", "main");
     writeFileSync(join(checkout, "site/index.html"), "newer synthetic site");
     git(checkout, "add", "site"); git(checkout, "commit", "-m", "newer site fixture"); git(checkout, "push", "origin", "main");
     git(checkout, "checkout", "--detach", trigger);
-    expect(run()).not.toContain("deploy=true");
+    expect(run()).toContain("revision=");
+    expect(readFileSync(join(checkout, "site/index.html"), "utf8")).toBe("newer synthetic site");
   } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
+it("runs portable workflow checks on Linux and gates launcher checks on macOS source changes", () => {
+  const jobs = workflow("tests").jobs;
+  expect(jobs["workflow-tests"]["runs-on"]).toBe("ubuntu-latest");
+  expect(jobs["workflow-tests"].steps.some((step) => step.run?.includes("--run test/sweep-workflows.test.js"))).toBe(true);
+  const filter = load(jobs.changes.steps.find((step) => step.id === "filter").with.filters);
+  expect(filter.node).toContain("helper/launcher.c");
 });

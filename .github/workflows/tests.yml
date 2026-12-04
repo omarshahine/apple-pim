@@ -31,6 +31,7 @@ jobs:
         with:
           filters: |
             node:
+              - 'helper/launcher.c'
               - 'lib/**'
               - 'mcp-server/**'
               - 'package.json'
@@ -44,6 +45,19 @@ jobs:
   # and macOS minutes bill at 10x. The macOS-only half (real codesign output,
   # bash 3.2) is covered by the post-sign assertions in
   # release-signed-artifacts.yml, which necessarily run on macOS anyway.
+  workflow-tests:
+    name: Workflow Regressions (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7
+        with:
+          node-version: 24
+      - name: Install test dependencies
+        run: npm install --prefix mcp-server
+      - name: Run portable workflow regressions
+        run: npm test --prefix mcp-server -- --run test/sweep-workflows.test.js
+
   signing-tests:
     name: Signing Checks (Shell)
     runs-on: ubuntu-latest

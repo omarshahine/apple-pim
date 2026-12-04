@@ -1,17 +1,29 @@
 import XCTest
 @testable import ReminderCLI
 final class SweepRegressionTests: XCTestCase {
+    func testUnrepresentableDayBoundsAreRejected() {
+        for flag in ["--last-days", "--next-days"] {
+            XCTAssertThrowsError(try DueWindowOptions.parse([flag, String(Int.max)]))
+        }
+    }
+    func testUnsupportedCalendarEndpointsAreRejected() throws {
+        for flag in ["--last-days", "--next-days"] {
+            let options = try DueWindowOptions.parse([flag, String(Int.max - 1)])
+            XCTAssertThrowsError(try options.resolve(now: Date(timeIntervalSince1970: 0)))
+        }
+    }
     func testDueWindowKeepsInclusiveDaysAndExcludesUndated() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let now = calendar.date(from: DateComponents(year: 2030, month: 6, day: 10))!
-        let window = try DueWindowOptions.parse(["--last-days", "2", "--next-days", "3"])
-        XCTAssertFalse(window.includes(nil, now: now, calendar: calendar))
+        let options = try DueWindowOptions.parse(["--last-days", "2", "--next-days", "3"])
+        let window = try options.resolve(now: now, calendar: calendar)
+        XCTAssertFalse(window.includes(nil))
         for day in 8...13 {
-            XCTAssertTrue(window.includes(DateComponents(year: 2030, month: 6, day: day, hour: 23), now: now, calendar: calendar))
+            XCTAssertTrue(window.includes(DateComponents(year: 2030, month: 6, day: day, hour: 23)))
         }
         for day in [7, 14] {
-            XCTAssertFalse(window.includes(DateComponents(year: 2030, month: 6, day: day), now: now, calendar: calendar))
+            XCTAssertFalse(window.includes(DateComponents(year: 2030, month: 6, day: day)))
         }
     }
     func testRelativeDaysHaveNoTime() {

@@ -74,7 +74,12 @@ pim_install_verified() {
     done
 
     for _cli in $APPLE_PIM_SIGNED_CLIS; do
-        if ! python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' "$_dest/.$_cli.incoming.$$" "$_dest/$_cli" 2>/dev/null; then
+        # BSD mv -h replaces a destination symlink instead of following it.
+        # GNU mv uses -T for the same exact-target behavior. Both are stock
+        # tools; installing prebuilt CLIs must not require Python or Xcode.
+        _rename_option=-T
+        [[ "$(uname -s)" == Darwin ]] && _rename_option=-h
+        if [[ -d "$_dest/$_cli" ]] || ! mv -f "$_rename_option" "$_dest/.$_cli.incoming.$$" "$_dest/$_cli" 2>/dev/null; then
             note "Failed to move $_cli into place."
             for _s in $_staged; do /bin/rm -f "$_s"; done
             return 1

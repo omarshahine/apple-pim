@@ -15,6 +15,7 @@ for (const [tool, handler, args] of [
   ["contact", handleContact, { action: "update" }],
   ["mail", handleMail, { action: "send", to: [], subject: "Sample", body: "Sample" }],
   ["mail", handleMail, { action: "move", id: "sample" }],
+  ["mail", handleMail, { action: "update", id: "sample" }],
 ]) {
   for (const dryRun of [true, false]) {
     it(`${tool} ${args.action} validates inputs (dryRun=${dryRun})`, async () => {
@@ -23,6 +24,12 @@ for (const [tool, handler, args] of [
       expect(cli).not.toHaveBeenCalled();
     });
   }
+}
+for (const dryRun of [true, false]) {
+  it(`accepts an explicit false mail flag (dryRun=${dryRun})`, async () => {
+    const cli = vi.fn().mockResolvedValue({ success: true });
+    await expect(withAgentDX("mail", handleMail)({ action: "update", id: "sample", read: false, dryRun }, cli)).resolves.toBeDefined();
+  });
 }
 for (const action of ["items", "search"]) {
   it(`forwards reminder ${action} bounds to the CLI before limiting`, async () => {

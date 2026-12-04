@@ -706,16 +706,45 @@ struct DueWindowOptions: ParsableArguments {
     @Option(name: .long, help: "Due through N local days ahead, inclusive") var nextDays: Int?
 
     func validate() throws {
-        if let lastDays, lastDays < 0 { throw ValidationError("last-days must be nonnegative") }
-        if let nextDays, nextDays < 0 { throw ValidationError("next-days must be nonnegative") }
+        for (name, value) in [("last-days", lastDays), ("next-days", nextDays)] {
+            if let value, value < 0 || value == Int.max {
+                throw ValidationError("\(name) must be nonnegative and less than Int.max")
+            }
+        }
     }
 
-    func includes(_ components: DateComponents?, now: Date, calendar: Calendar = .current) -> Bool {
-        guard lastDays != nil || nextDays != nil else { return true }
-        guard let components, let due = calendar.date(from: components) else { return false }
+    func resolve(now: Date, calendar: Calendar = .current) throws -> DueWindow {
+        try validate()
         let today = calendar.startOfDay(for: now)
-        if let lastDays, let lower = calendar.date(byAdding: .day, value: -lastDays, to: today), due < lower { return false }
-        if let nextDays, let upper = calendar.date(byAdding: .day, value: nextDays + 1, to: today), due >= upper { return false }
+        func endpoint(_ offset: Int, name: String) throws -> Date {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: today),
+                  date.timeIntervalSinceReferenceDate.isFinite,
+                  calendar.dateComponents([.day], from: today, to: date).day == offset else {
+                throw ValidationError("\(name) cannot be represented by this calendar")
+            }
+            return date
+        }
+        var lower: Date?, upper: Date?
+        if let lastDays {
+            lower = try endpoint(-lastDays, name: "last-days")
+        }
+        if let nextDays {
+            upper = try endpoint(nextDays + 1, name: "next-days")
+        }
+        return DueWindow(lower: lower, upper: upper, calendar: calendar)
+    }
+}
+
+struct DueWindow {
+    let lower: Date?
+    let upper: Date?
+    let calendar: Calendar
+
+    func includes(_ components: DateComponents?) -> Bool {
+        guard lower != nil || upper != nil else { return true }
+        guard let components, let due = calendar.date(from: components) else { return false }
+        if let lower, due < lower { return false }
+        if let upper, due >= upper { return false }
         return true
     }
 }
@@ -773,6 +802,7 @@ struct ListReminders: AsyncParsableCommand {
 
         let calendar = Calendar.current
         let now = Date()
+        let dueBounds = try dueWindow.resolve(now: now)
         let startOfToday = calendar.startOfDay(for: now)
         let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday)!
         let endOfTomorrow = calendar.date(byAdding: .day, value: 2, to: startOfToday)!
@@ -820,7 +850,7 @@ struct ListReminders: AsyncParsableCommand {
                     return true
                 }
             }
-            .filter { dueWindow.includes($0.dueDateComponents, now: now) }
+            .filter { dueBounds.includes($0.dueDateComponents) }
             .sorted { a, b in
                 // Sort by due date (earliest first), undated last
                 let dateA = a.dueDateComponents.flatMap { calendar.date(from: $0) }
@@ -932,6 +962,7 @@ struct SearchReminders: AsyncParsableCommand {
 
         let queryLower = query.lowercased()
         let now = Date()
+        let dueBounds = try dueWindow.resolve(now: now)
         let filtered = reminders
             .filter { reminder in
                 let title = reminder.title?.lowercased() ?? ""
@@ -939,7 +970,7 @@ struct SearchReminders: AsyncParsableCommand {
                 return title.contains(queryLower) || notes.contains(queryLower)
             }
             .filter { completed || !$0.isCompleted }
-            .filter { dueWindow.includes($0.dueDateComponents, now: now) }
+            .filter { dueBounds.includes($0.dueDateComponents) }
             .prefix(limit)
             .map { reminderToDict($0) }
 

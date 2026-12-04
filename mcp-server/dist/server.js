@@ -49443,33 +49443,40 @@ function spawnProcess(cmd, args, opts) {
 
 // ../lib/helper-queue.js
 function createHelperQueue(launch) {
-  let chain2 = Promise.resolve();
-  return (cli, args, env, timeoutMs, binDir) => {
-    let complete, fail, expired = false;
-    const result = new Promise((resolve2, reject) => {
-      complete = resolve2;
-      fail = reject;
-    });
-    const queuedTimeout = setTimeout(() => {
-      expired = true;
-      fail(new Error("Helper queue timed out; this command was not started. An earlier operation may still be running. Resolve any permission dialog or inspect scripts/doctor.sh before another write."));
-    }, timeoutMs);
-    const invoke = async () => {
-      clearTimeout(queuedTimeout);
-      if (expired) return;
-      let release;
-      const idle = new Promise((resolve2) => {
-        release = resolve2;
-      });
-      try {
-        Promise.resolve(launch(cli, args, env, timeoutMs, binDir, { onIdle: release })).then(complete, fail);
-      } catch (error3) {
-        release();
-        fail(error3);
-      }
-      await idle;
+  const pending = /* @__PURE__ */ new Set();
+  let active = false;
+  function drain() {
+    if (active || pending.size === 0) return;
+    const entry = pending.values().next().value;
+    pending.delete(entry);
+    clearTimeout(entry.timer);
+    active = true;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      active = false;
+      queueMicrotask(drain);
     };
-    chain2 = chain2.then(invoke, invoke);
+    try {
+      Promise.resolve(launch(...entry.parameters, { onIdle: release })).then(entry.complete, entry.fail);
+    } catch (error3) {
+      release();
+      entry.fail(error3);
+    }
+  }
+  return (cli, args, env, timeoutMs, binDir) => {
+    const entry = { parameters: [cli, args, env, timeoutMs, binDir] };
+    const result = new Promise((resolve2, reject) => {
+      entry.complete = resolve2;
+      entry.fail = reject;
+    });
+    entry.timer = setTimeout(() => {
+      pending.delete(entry);
+      entry.fail(new Error("Helper queue timed out; this command was not started. An earlier operation may still be running. Resolve any permission dialog or inspect scripts/doctor.sh before another write."));
+    }, timeoutMs);
+    pending.add(entry);
+    drain();
     return result;
   };
 }
@@ -50717,6 +50724,9 @@ function validateMutation(tool, args) {
     if (!Array.isArray(args[key]) || !args[key].length) throw new Error(`${key} array is required and cannot be empty`);
   };
   if (["update", "delete", "complete", "set_flag", "move_subtask", "set_section", "set_tags", "move", "reply", "save_attachment"].includes(args.action)) required2("id");
+  if (tool === "mail" && args.action === "update" && !["read", "flagged", "junk"].some((key) => args[key] !== void 0)) {
+    throw new Error("No updates specified: pass read, flagged or junk");
+  }
   if (args.action === "create") {
     if (tool === "calendar" || tool === "reminder") required2("title");
     if (tool === "calendar") required2("start");
