@@ -148,6 +148,8 @@ it("runs portable workflow checks on Linux and gates launcher checks on macOS so
   const jobs = workflow("tests").jobs;
   expect(jobs["workflow-tests"]["runs-on"]).toBe("ubuntu-latest");
   expect(jobs["workflow-tests"].steps.some((step) => step.run?.includes("--run test/sweep-workflows.test.js"))).toBe(true);
+  const commands = jobs["workflow-tests"].steps.map((step) => step.run);
+  expect(commands.indexOf("npm install")).toBeLessThan(commands.indexOf("npm install --prefix mcp-server"));
   const filter = load(jobs.changes.steps.find((step) => step.id === "filter").with.filters);
   expect(filter.node).toContain("helper/launcher.c");
 });
