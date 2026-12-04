@@ -51,6 +51,13 @@ pim_install_verified() {
     mkdir -p "$_dest" || { note "Cannot create $_dest"; return 1; }
 
     for _cli in $APPLE_PIM_SIGNED_CLIS; do
+        if [[ -d "$_dest/$_cli" ]]; then
+            note "Refusing directory at CLI destination $_cli"
+            return 1
+        fi
+    done
+
+    for _cli in $APPLE_PIM_SIGNED_CLIS; do
         _incoming="$_dest/.$_cli.incoming.$$"
         if ! cp -f "$_src/$_cli" "$_incoming" 2>/dev/null; then
             note "Failed to stage $_cli into $_dest (permissions or disk space?)"
@@ -67,7 +74,12 @@ pim_install_verified() {
     done
 
     for _cli in $APPLE_PIM_SIGNED_CLIS; do
-        if ! mv -f "$_dest/.$_cli.incoming.$$" "$_dest/$_cli" 2>/dev/null; then
+        # BSD mv -h replaces a destination symlink instead of following it.
+        # GNU mv uses -T for the same exact-target behavior. Both are stock
+        # tools; installing prebuilt CLIs must not require Python or Xcode.
+        _rename_option=-T
+        [[ "$(uname -s)" == Darwin ]] && _rename_option=-h
+        if [[ -d "$_dest/$_cli" ]] || ! mv -f "$_rename_option" "$_dest/.$_cli.incoming.$$" "$_dest/$_cli" 2>/dev/null; then
             note "Failed to move $_cli into place."
             for _s in $_staged; do /bin/rm -f "$_s"; done
             return 1

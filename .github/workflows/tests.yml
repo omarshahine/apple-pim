@@ -31,6 +31,9 @@ jobs:
         with:
           filters: |
             node:
+              - 'helper/launcher.c'
+              - 'helper/pim-helper'
+              - 'helper/Info.plist'
               - 'lib/**'
               - 'mcp-server/**'
               - 'package.json'
@@ -44,6 +47,21 @@ jobs:
   # and macOS minutes bill at 10x. The macOS-only half (real codesign output,
   # bash 3.2) is covered by the post-sign assertions in
   # release-signed-artifacts.yml, which necessarily run on macOS anyway.
+  workflow-tests:
+    name: Workflow Regressions (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7
+        with:
+          node-version: 24
+      - name: Install shared dependencies
+        run: npm install
+      - name: Install test dependencies
+        run: npm install --prefix mcp-server
+      - name: Run portable workflow regressions
+        run: npm test --prefix mcp-server -- --run test/sweep-workflows.test.js
+
   signing-tests:
     name: Signing Checks (Shell)
     runs-on: ubuntu-latest
@@ -59,6 +77,9 @@ jobs:
 
       - name: Install atomicity
         run: bash scripts/test/fetch-signed-clis.test.sh
+
+      - name: Follow-up script regressions
+        run: python3 scripts/test/sweep-regressions.test.py
 
   mcp-server-tests:
     name: MCP Server (Node)
@@ -206,13 +227,19 @@ jobs:
         # warning, which keeps this job off 10x-priced macOS runners.
         run: npm install --force
 
+      - name: Verify the SDK the plugin tests load
+        id: installed-sdk
+        run: |
+          installed=$(node scripts/check-installed-sdk.mjs)
+          echo "version=$installed" >> "$GITHUB_OUTPUT"
+
       - name: Run OpenClaw plugin tests
         working-directory: openclaw
         run: npm test
 
       - name: Record that the suite actually ran
         env:
-          VERSION: ${{ steps.sdk.outputs.version }}
+          VERSION: ${{ steps.installed-sdk.outputs.version }}
         run: |
           echo "### OpenClaw plugin tests: RAN against openclaw@$VERSION" >> "$GITHUB_STEP_SUMMARY"
 

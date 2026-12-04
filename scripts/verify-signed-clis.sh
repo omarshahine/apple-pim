@@ -145,7 +145,7 @@ DIR="${1:-}"
 REQUIRE_UNIVERSAL=false
 [[ "${2:-}" == "--require-universal" ]] && REQUIRE_UNIVERSAL=true
 
-if [[ -z "$DIR" || ! -d "$DIR" ]]; then
+if [[ $# -lt 1 || $# -gt 2 || ( $# -eq 2 && "$2" != "--require-universal" ) || -z "$DIR" || ! -d "$DIR" ]]; then
     echo "usage: verify-signed-clis.sh <dir> [--require-universal]" >&2
     exit 2
 fi

@@ -148,6 +148,7 @@ while [[ $# -gt 0 ]]; do
         # apply to a build artifact on a throwaway runner, and the freshness
         # check would happily no-op a release build.
         --stage)
+            [[ $# -ge 2 && -n "$2" ]] || { echo "--stage requires a nonempty directory" >&2; exit 2; }
             STAGE_DIR="$2"
             APP_PATH="$2/$APPLE_PIM_HELPER_APP_NAME"
             FORCE=true
@@ -348,20 +349,17 @@ else
             # separator, and every entitlement key is dotted, so it reports
             # "No value at that key path" for all of them and would reject
             # every valid bundle.
-            value="$(printf '%s' "$signed_entitlements" | python3 -c '
+            if ! printf '%s' "$signed_entitlements" | python3 -c '
 import plistlib, sys
 key = sys.argv[1]
 try:
     declared = plistlib.loads(sys.stdin.buffer.read())
 except Exception:
-    sys.exit(0)
-value = declared.get(key)
-if value is None:
-    sys.exit(0)
-print("true" if value is True else str(value))
-' "$required" 2>/dev/null || true)"
-            [[ -n "$value" ]] || reject_bundle "hardened runtime is set but $required is missing"
-            [[ "$value" == "true" ]] || reject_bundle "$required is present but set to '$value', not true"
+    sys.exit(1)
+sys.exit(0 if declared.get(key) is True else 1)
+' "$required"; then
+                reject_bundle "$required must be the plist boolean true"
+            fi
         done
     fi
 fi

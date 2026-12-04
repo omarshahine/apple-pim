@@ -49429,7 +49429,7 @@ import {
   existsSync,
   lstatSync,
   mkdtempSync,
-  readFileSync,
+  readFileSync as readFileSync2,
   readlinkSync,
   rmSync
 } from "fs";
@@ -49439,6 +49439,84 @@ import { homedir, tmpdir } from "os";
 import { spawn as _spawn, execFileSync as _runFileSync } from "node:child_process";
 function spawnProcess(cmd, args, opts) {
   return _spawn(cmd, args, opts);
+}
+
+// ../lib/helper-queue.js
+function createHelperQueue(launch) {
+  const pending = /* @__PURE__ */ new Set();
+  let active = false;
+  let blocked;
+  function expire(entry) {
+    pending.delete(entry);
+    entry.fail(new Error("Helper queue timed out; this command was not started. An earlier operation may still be running. Resolve any permission dialog or inspect scripts/doctor.sh before another write."));
+  }
+  function drain() {
+    if (active || pending.size === 0) return;
+    const entry = pending.values().next().value;
+    pending.delete(entry);
+    clearTimeout(entry.timer);
+    if (Date.now() >= entry.deadline) {
+      expire(entry);
+      queueMicrotask(drain);
+      return;
+    }
+    if (blocked && !blocked.ready()) {
+      entry.fail(blocked.error);
+      queueMicrotask(drain);
+      return;
+    }
+    blocked = void 0;
+    active = true;
+    let released = false;
+    const release = (indeterminate) => {
+      if (released) return;
+      released = true;
+      blocked = indeterminate;
+      active = false;
+      queueMicrotask(drain);
+    };
+    try {
+      Promise.resolve(launch(...entry.parameters, { onIdle: release })).then(entry.complete, entry.fail);
+    } catch (error3) {
+      release();
+      entry.fail(error3);
+    }
+  }
+  return (cli, args, env, timeoutMs, binDir) => {
+    const entry = { parameters: [cli, args, env, timeoutMs, binDir], deadline: Date.now() + timeoutMs };
+    const result = new Promise((resolve2, reject) => {
+      entry.complete = resolve2;
+      entry.fail = reject;
+    });
+    entry.timer = setTimeout(() => expire(entry), timeoutMs);
+    pending.add(entry);
+    drain();
+    return result;
+  };
+}
+
+// ../lib/helper-completion.js
+import { readFileSync } from "node:fs";
+function readHelperCompletion(path2) {
+  try {
+    const text = readFileSync(path2, "utf8").trim();
+    if (!/^\d{1,3}$/.test(text)) return null;
+    const code = Number(text);
+    return code <= 255 ? code : null;
+  } catch {
+    return null;
+  }
+}
+async function waitForHelperCompletion(path2, timeoutMs, isCancelled = () => false, pollMs = 50) {
+  const deadline = Date.now() + timeoutMs;
+  while (!isCancelled()) {
+    const code = readHelperCompletion(path2);
+    if (code !== null) return code;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await new Promise((resolve2) => setTimeout(resolve2, Math.min(pollMs, remaining)));
+  }
+  return null;
 }
 
 // ../lib/cli-runner.js
@@ -49613,62 +49691,45 @@ function isOpenWaitFailure(openStderr) {
   const lines = openStderr.split("\n").map((l) => l.trim()).filter(Boolean);
   return lines.length > 0 && lines.every((l) => l.includes("Unable to block on application"));
 }
-var DISPATCHER_APPEAR_GRACE_MS = 5e3;
-var DISPATCHER_POLL_MS = 250;
-function escapeRegex2(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-function fileHasContent(path2) {
-  try {
-    return readFileSync(path2).length > 0;
-  } catch {
-    return false;
-  }
-}
-async function awaitDispatcherExit(scratch, outFile, errFile, isCancelled = () => false, { pgrep = (pattern) => runQuick("/usr/bin/pgrep", ["-f", pattern]), pollMs = DISPATCHER_POLL_MS, appearGraceMs = DISPATCHER_APPEAR_GRACE_MS } = {}) {
-  const pattern = escapeRegex2(scratch);
-  const start = Date.now();
-  let seen = false;
-  while (!isCancelled()) {
-    const { out } = await pgrep(pattern);
-    const resident = out.trim() !== "";
-    if (resident) {
-      seen = true;
-    } else if (seen || fileHasContent(outFile) || fileHasContent(errFile)) {
-      return;
-    } else if (Date.now() - start >= appearGraceMs) {
-      return;
-    }
-    await new Promise((r) => setTimeout(r, pollMs));
-  }
-}
-var helperChain = Promise.resolve();
+var HELPER_RECOVERY_TIMEOUT_MS = 3e4;
+var runViaHelper = createHelperQueue(launchHelper);
 var helperReadsStore = /* @__PURE__ */ new Map();
-function runViaHelper(cli, args, env, timeoutMs, binDir) {
-  const invoke = () => launchHelper(cli, args, env, timeoutMs, binDir);
-  const chained = helperChain.then(invoke, invoke);
-  helperChain = chained.then(
-    () => void 0,
-    () => void 0
-  );
-  return chained;
-}
-async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr/bin/open" } = {}) {
-  await reapStaleHelpers();
+async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr/bin/open", helperApp = helperAppPath(), onIdle = () => {
+}, recoveryTimeoutMs = HELPER_RECOVERY_TIMEOUT_MS } = {}) {
+  let scratch;
+  try {
+    const readCommands = /* @__PURE__ */ new Set(["auth-status", "auth-check", "list", "lists", "events", "items", "get", "search", "groups", "containers", "accounts", "mailboxes", "messages", "--help", "--version"]);
+    const isRead = readCommands.has(args[0]) || args[0] === "config" && args[1] === "show";
+    if (!isRead) {
+      const protocol = await runQuick("/usr/bin/plutil", ["-extract", "ApplePIMCompletionProtocolVersion", "raw", "-o", "-", join(helperApp, "Contents", "Info.plist")]);
+      if (protocol.code !== 0 || !/^\d+$/.test(protocol.out.trim()) || Number(protocol.out.trim()) < 1) {
+        throw new Error("No write was started: Apple PIM Helper.app must be updated to support completion markers. Run ./setup.sh --install from an updated apple-pim release, then retry.");
+      }
+    }
+    await reapStaleHelpers();
+    scratch = mkdtempSync(join(tmpdir(), "pim-helper-"));
+  } catch (error3) {
+    onIdle();
+    throw error3;
+  }
   return new Promise((resolve2, reject) => {
-    const scratch = mkdtempSync(join(tmpdir(), "pim-helper-"));
     const outFile = join(scratch, "out");
     const errFile = join(scratch, "err");
-    const cleanup = () => {
+    const doneFile = `${outFile}.done`;
+    const cleanupScratch = () => {
       try {
         rmSync(scratch, { recursive: true, force: true });
       } catch {
       }
     };
+    const cleanup = () => {
+      cleanupScratch();
+      onIdle();
+    };
     const openArgs = [
       "-W",
       "-a",
-      helperAppPath(),
+      helperApp,
       "--args",
       cli,
       outFile,
@@ -49676,18 +49737,37 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
       ...args
     ];
     const helperEnv = { ...env, APPLE_PIM_BIN_DIR: binDir };
-    const proc = spawnProcess(openBin, openArgs, { env: helperEnv });
+    let proc;
+    try {
+      proc = spawnProcess(openBin, openArgs, { env: helperEnv });
+    } catch (error3) {
+      cleanup();
+      reject(error3);
+      return;
+    }
     let openStderr = "";
     let killed = false;
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       killed = true;
       proc.kill("SIGTERM");
-      cleanup();
       reject(
         new Error(
-          `Helper timed out after ${timeoutMs}ms. If a macOS permission dialog is on screen, answer it and retry \u2014 the grant persists.`
+          `Helper timed out after ${timeoutMs}ms. The operation outcome is unknown (indeterminate); inspect the target before another write.`
         )
       );
+      const completion = await waitForHelperCompletion(doneFile, recoveryTimeoutMs);
+      if (completion !== null) {
+        cleanup();
+      } else {
+        onIdle({
+          error: new Error("Helper completion is indeterminate; this command was not started. Inspect the earlier operation before another write."),
+          ready: () => {
+            if (readHelperCompletion(doneFile) === null) return false;
+            cleanupScratch();
+            return true;
+          }
+        });
+      }
     }, timeoutMs);
     proc.stderr.on("data", (data) => {
       openStderr += data.toString();
@@ -49695,25 +49775,32 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
     proc.on("close", async (code) => {
       if (killed) return;
       const openCouldNotWait = isOpenWaitFailure(openStderr);
+      let completionCode = readHelperCompletion(doneFile);
       if (openCouldNotWait) {
-        await awaitDispatcherExit(scratch, outFile, errFile, () => killed);
-        if (killed) return;
+        completionCode = await waitForHelperCompletion(doneFile, timeoutMs, () => killed);
+        if (killed || completionCode === null) return;
       }
       clearTimeout(timer);
       let stdout = "";
       let stderr = "";
       try {
-        stdout = readFileSync(outFile, "utf8");
+        stdout = readFileSync2(outFile, "utf8");
       } catch {
       }
       try {
-        stderr = readFileSync(errFile, "utf8");
+        stderr = readFileSync2(errFile, "utf8");
       } catch {
       }
       cleanup();
-      const isFailure = openCouldNotWait ? stdout === "" : code !== 0 || stdout === "" && stderr !== "";
+      const helperCode = completionCode ?? code;
+      const isFailure = helperCode !== 0 || stdout === "" && stderr !== "" || openCouldNotWait && stdout === "";
       if (isFailure) {
-        let msg = stderr || openStderr || `Helper exited with code ${code}`;
+        let payloadError;
+        try {
+          payloadError = JSON.parse(stdout)?.error;
+        } catch {
+        }
+        let msg = stderr || payloadError || (openCouldNotWait ? "" : openStderr) || `Helper exited with code ${helperCode}`;
         if (msg.includes("-1712")) {
           msg = "Apple PIM Helper did not respond (Launch Services error -1712). A previous helper instance is likely stuck \u2014 usually on an unanswered permission dialog. It has been scheduled for cleanup; retry this call. If it persists, run scripts/doctor.sh.";
         }
@@ -49725,10 +49812,6 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
         parsed = JSON.parse(stdout);
       } catch {
         resolve2({ success: true, output: stdout });
-        return;
-      }
-      if (openCouldNotWait && parsed && parsed.success === false) {
-        reject(new Error(parsed.error || stderr || "Helper CLI reported failure"));
         return;
       }
       resolve2(parsed);
@@ -49939,7 +50022,7 @@ var agentDXProperties = {
   },
   dryRun: {
     type: "boolean",
-    description: "If true, validate inputs and return a preview of what the operation would do without executing it. Only applies to mutation actions (create, update, delete, send, etc.)."
+    description: "If true, validate required action inputs and return a preview without CLI calls. Batches validate the envelope only; the CLI handles indexed per-row failures during execution. Permissions, target existence, date parsing, attachment policy and other live-state checks run only during execution. Only applies to mutations."
   }
 };
 var tools = [
@@ -50080,8 +50163,8 @@ var tools = [
           description: "Filter reminders by time (items)"
         },
         completed: { type: "boolean", description: "Include completed reminders" },
-        lastDays: { type: "number", description: "Include reminders due from N days ago" },
-        nextDays: { type: "number", description: "Include reminders due up to N days ahead" },
+        lastDays: { type: "integer", minimum: 0, description: "items/search: due from N days ago (inclusive local day). Intersects named filters, excludes undated reminders, applied before limit." },
+        nextDays: { type: "integer", minimum: 0, description: "items/search: due through N days ahead (inclusive local day). Intersects named filters, excludes undated reminders, applied before limit." },
         limit: { type: "number", description: "Maximum results" },
         query: { type: "string", description: "Search query (search)" },
         title: { type: "string", description: "Reminder title (create/update/add_subtask)" },
@@ -50620,6 +50703,51 @@ function formatRecipients(to) {
   return list2.join(", ");
 }
 
+// ../lib/mutation-validation.js
+function validateMutation(tool, args) {
+  const required2 = (key) => {
+    if (typeof args[key] !== "string" || !args[key].trim()) {
+      throw new Error(`${key} is required for ${tool} ${args.action}`);
+    }
+  };
+  const array2 = (key) => {
+    if (!Array.isArray(args[key]) || !args[key].length) throw new Error(`${key} array is required and cannot be empty`);
+  };
+  if (["update", "delete", "complete", "set_flag", "move_subtask", "set_section", "set_tags", "move", "reply", "save_attachment"].includes(args.action)) required2("id");
+  if (tool === "mail" && ["update", "batch_update"].includes(args.action) && !["read", "flagged", "junk"].some((key) => args[key] !== void 0)) {
+    throw new Error("No updates specified: pass read, flagged or junk");
+  }
+  if (args.action === "create") {
+    if (tool === "calendar" || tool === "reminder") required2("title");
+    if (tool === "calendar") required2("start");
+  }
+  if (args.action === "batch_create") {
+    const key = tool === "calendar" ? "events" : "reminders";
+    array2(key);
+  }
+  if (["batch_complete", "batch_delete", "batch_update"].includes(args.action)) {
+    array2("ids");
+  }
+  if (args.action === "send") {
+    const to = Array.isArray(args.to) ? args.to : [args.to];
+    if (!to.length || to.some((value) => typeof value !== "string" || !value.trim())) throw new Error("At least one recipient (to) is required for send");
+    required2("subject");
+    required2("body");
+  }
+  if (args.action === "reply") required2("body");
+  if (args.action === "move") required2("toMailbox");
+  if (args.action === "add_subtask") {
+    required2("parentId");
+    required2("title");
+  }
+  if (args.action === "move_subtask" && Boolean(args.parentId) === Boolean(args.topLevel)) throw new Error("Pass exactly one of parentId or topLevel: true for reminder move_subtask");
+  if (args.action === "set_section") required2("section");
+  if (args.action === "set_tags") {
+    const add = args.addTags ?? [], remove = args.removeTags ?? [];
+    if (!Array.isArray(add) || !Array.isArray(remove) || !add.length && !remove.length) throw new Error("addTags and/or removeTags are required");
+  }
+}
+
 // ../lib/agent-dx.js
 var toolSchemaMap = Object.fromEntries(tools.map((t) => [t.name, t]));
 function withAgentDX(toolName, handler) {
@@ -50635,6 +50763,7 @@ function withAgentDX(toolName, handler) {
         description: schema.description
       };
     }
+    if (isMutation(toolName, args.action)) validateMutation(toolName, args);
     if (args.dryRun) {
       if (isMutation(toolName, args.action)) {
         return buildDryRunResponse(toolName, args);
@@ -50844,6 +50973,9 @@ async function handleReminder(args, runCLI2) {
       return await runCLI2("reminder-cli", ["lists", ...metadataArgs(args)]);
     case "items":
       cliArgs.push("items");
+      for (const key of ["lastDays", "nextDays"]) {
+        if (args[key] !== void 0) cliArgs.push(key === "lastDays" ? "--last-days" : "--next-days", String(args[key]));
+      }
       if (args.list) cliArgs.push("--list", args.list);
       if (args.filter) cliArgs.push("--filter", args.filter);
       if (!args.filter && args.completed) cliArgs.push("--completed");
@@ -50856,6 +50988,9 @@ async function handleReminder(args, runCLI2) {
     case "search":
       if (!args.query) throw new Error("Search query is required for reminder search");
       cliArgs.push("search", args.query);
+      for (const key of ["lastDays", "nextDays"]) {
+        if (args[key] !== void 0) cliArgs.push(key === "lastDays" ? "--last-days" : "--next-days", String(args[key]));
+      }
       if (args.list) cliArgs.push("--list", args.list);
       if (args.completed) cliArgs.push("--completed");
       if (args.limit) cliArgs.push("--limit", String(args.limit));
@@ -62640,58 +62775,22 @@ linkify.add("@", {
   }
 });
 var MAX_HTML_NESTING_DEPTH = 1e3;
-var HTML_VOID_ELEMENTS = /* @__PURE__ */ new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
-var HTML_IMPLIED_END_ELEMENTS = /* @__PURE__ */ new Set(["p", "li", "dt", "dd", "option", "optgroup", "tr", "td", "th", "thead", "tbody", "tfoot", "rt", "rp"]);
-function isTagNameChar(code) {
-  return code >= 97 && code <= 122 || code >= 65 && code <= 90 || code >= 48 && code <= 57 || code === 45 || code === 58 || code === 95;
-}
 function exceedsHtmlNestingDepth(html, maxDepth) {
-  let stack = [];
-  let open2 = /* @__PURE__ */ new Map();
-  let len = html.length;
-  let i = html.indexOf("<");
-  while (i >= 0) {
-    let pos = i + 1;
-    if (html.startsWith("!--", pos)) {
-      let end2 = html.indexOf("-->", pos + 3);
-      i = end2 < 0 ? -1 : html.indexOf("<", end2 + 3);
-      continue;
-    }
-    let closing = html.charCodeAt(pos) === 47;
-    if (closing) {
-      pos++;
-    }
-    let nameStart = pos;
-    while (pos < len && isTagNameChar(html.charCodeAt(pos))) {
-      pos++;
-    }
-    if (pos === nameStart) {
-      i = html.indexOf("<", pos);
-      continue;
-    }
-    let name2 = html.slice(nameStart, pos).toLowerCase();
-    let end = html.indexOf(">", pos);
-    if (end < 0) {
-      break;
-    }
-    if (!HTML_VOID_ELEMENTS.has(name2) && !HTML_IMPLIED_END_ELEMENTS.has(name2)) {
-      if (!closing) {
-        stack.push(name2);
-        open2.set(name2, (open2.get(name2) || 0) + 1);
-        if (stack.length > maxDepth) {
-          return true;
-        }
-      } else if (open2.get(name2)) {
-        let popped;
-        do {
-          popped = stack.pop();
-          open2.set(popped, open2.get(popped) - 1);
-        } while (popped !== name2);
+  let depth = 0;
+  let exceeded = false;
+  const parser = new Parser({
+    onopentag() {
+      if (++depth > maxDepth) {
+        exceeded = true;
+        parser.pause();
       }
+    },
+    onclosetag() {
+      depth--;
     }
-    i = html.indexOf("<", end + 1);
-  }
-  return false;
+  });
+  parser.end(html);
+  return exceeded;
 }
 var REFUSED_CHARSET = /^(?:(?:cs)?unicode11)?utf7(?:imap)?$|^base64$|^hex$/;
 function isRefusedCharset(charset) {
@@ -63827,7 +63926,7 @@ async function formatMailGetResult(result, format) {
 }
 
 // ../lib/safe-attachments.js
-import { existsSync as existsSync2, readFileSync as readFileSync2, realpathSync, statSync } from "node:fs";
+import { existsSync as existsSync2, readFileSync as readFileSync3, realpathSync, statSync } from "node:fs";
 import { homedir as homedir2, tmpdir as tmpdir2 } from "node:os";
 import { basename, dirname, join as join2, resolve, sep } from "node:path";
 function configPath() {
@@ -63879,7 +63978,7 @@ function loadPolicy() {
   if (!existsSync2(configPath())) return { enabled: false };
   let raw;
   try {
-    raw = readFileSync2(configPath(), "utf8");
+    raw = readFileSync3(configPath(), "utf8");
   } catch (err) {
     throw new Error(`Cannot read mail attachments policy at ${configPath()}: ${err.message}`);
   }
