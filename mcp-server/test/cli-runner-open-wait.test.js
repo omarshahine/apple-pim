@@ -190,6 +190,21 @@ onMac("launchHelper when open -W cannot wait", () => {
     ).rejects.toThrow("SMTP auth failed");
   });
 
+  it("holds a timed-out helper until its dispatcher has stopped", async () => {
+    setup();
+    const start = Date.now();
+    let release;
+    let idle = false;
+    const stopped = new Promise((resolve) => { release = () => { idle = true; resolve(); }; });
+    await expect(launchHelper("contacts-cli", ["update"], {
+      PATH: "/usr/bin:/bin", FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT,
+      FAKE_PAYLOAD: "{}",
+    }, 100, dir, { openBin: fakeOpen, onIdle: release })).rejects.toThrow("outcome is unknown");
+    expect(idle).toBe(false);
+    await stopped;
+    expect(Date.now() - start).toBeGreaterThanOrEqual(400);
+  });
+
   it("still fails a real launch error", async () => {
     setup();
     await expect(

@@ -1,0 +1,110 @@
+import { it, expect } from "vitest";
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync, copyFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { tmpdir } from "node:os";
+import { resolve, join } from "node:path";
+import { createServer } from "node:http";
+import { load } from "js-yaml";
+
+const root = resolve(import.meta.dirname, "../..");
+const workflow = (name) => load(readFileSync(join(root, `.github/workflows/${name}.yml`), "utf8"));
+
+it("entitlement parser accepts only a plist Boolean true", () => {
+  const source = readFileSync(join(root, "scripts/build-helper-app.sh"), "utf8");
+  const parser = source.match(/if ! printf[^\n]+python3 -c '\n([\s\S]+?)\n' "\$required"/)[1];
+  for (const value of ["<true/>", "<false/>", "<string>true</string>", "<integer>1</integer>"]) {
+    let accepted = true;
+    try {
+      execFileSync("python3", ["-c", parser, "synthetic.entitlement"], {
+        input: `<plist><dict><key>synthetic.entitlement</key>${value}</dict></plist>`, stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch { accepted = false; }
+    expect(accepted).toBe(value === "<true/>");
+  }
+});
+
+it.skipIf(process.platform !== "darwin")("helper ignores user zsh startup code and preserves argv", () => {
+  const temp = mkdtempSync(join(tmpdir(), "pim-launcher-test-"));
+  try {
+    mkdirSync(join(temp, "Contents/MacOS"), { recursive: true });
+    mkdirSync(join(temp, "Contents/Resources"), { recursive: true });
+    writeFileSync(join(temp, ".zshenv"), "print unwanted-startup-code\n");
+    writeFileSync(join(temp, "Contents/Resources/pim-helper.sh"), 'printf "%s\\n" "$@"\n');
+    const binary = join(temp, "Contents/MacOS/pim-helper");
+    execFileSync("/usr/bin/clang", [join(root, "helper/launcher.c"), "-o", binary]);
+    const output = execFileSync(binary, ["synthetic arg", "--sample"], {
+      env: { ...process.env, ZDOTDIR: temp }, encoding: "utf8",
+    });
+    expect(output).toBe("synthetic arg\n--sample\n");
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
+it("ClawHub metadata remains data when it contains shell syntax", () => {
+  const step = workflow("publish-clawhub").jobs.publish.steps.find((step) => step.id === "publish");
+  expect(step.env.CHANGELOG).toBe("${{ steps.changelog.outputs.text }}");
+  expect(step.run).not.toContain("${{");
+  const temp = mkdtempSync(join(tmpdir(), "pim-publish-test-"));
+  try {
+    const marker = join(temp, "unexpected");
+    const changelog = `Synthetic $(touch ${marker}) \`touch ${marker}\` "quoted"`;
+    writeFileSync(join(temp, "clawhub"), '#!/bin/bash\nprintf "%s\\n" "$@" > "$ARGS_FILE"\n', { mode: 0o755 });
+    execFileSync("bash", ["-e", "-o", "pipefail", "-c", step.run], {
+      cwd: temp,
+      env: { ...process.env, PATH: `${temp}:${process.env.PATH}`, CHANGELOG: changelog,
+        VERSION: "1.0.0", GITHUB_OUTPUT: join(temp, "output"), ARGS_FILE: join(temp, "args") },
+    });
+    expect(existsSync(marker)).toBe(false);
+    expect(readFileSync(join(temp, "args"), "utf8")).toContain(changelog);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
+it("registry verification bounds a stalled request by the overall deadline", async () => {
+  const steps = workflow("publish-npm").jobs.publish.steps;
+  const script = steps.find((step) => step.name.startsWith("Verify the published version")).run;
+  expect(script).toContain('--max-time "$remaining"');
+  const sockets = new Set();
+  const server = createServer(() => {});
+  server.on("connection", (socket) => { sockets.add(socket); socket.on("close", () => sockets.delete(socket)); });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const start = Date.now();
+  try {
+    const run = script.replace("SECONDS + 300", "SECONDS + 1")
+      .replace('URL="https://registry.npmjs.org/apple-pim-cli/${VERSION}"', `URL="http://127.0.0.1:${server.address().port}"`);
+    const child = spawn("bash", ["-e", "-o", "pipefail", "-c", run], { stdio: "ignore" });
+    const code = await new Promise((done) => child.on("exit", done));
+    expect(code).toBe(1);
+    expect(Date.now() - start).toBeLessThan(2500);
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((done) => server.close(done));
+  }
+});
+
+it("tap push conflicts refresh the formula and preserve a concurrent newer release", () => {
+  const temp = mkdtempSync(join(tmpdir(), "pim-tap-test-"));
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe", encoding: "utf8" });
+  const formula = (version) => `class Synthetic < Formula\n  url "https://example.com/apple-pim-clis-${version}-universal.zip"\n  sha256 "${"a".repeat(64)}"\nend\n`;
+  try {
+    mkdirSync(join(temp, "source/scripts"), { recursive: true });
+    copyFileSync(join(root, "scripts/update-tap-formula.py"), join(temp, "source/scripts/update-tap-formula.py"));
+    git(temp, "init", "--bare", "--initial-branch=main", "remote.git");
+    git(temp, "clone", "remote.git", "tap");
+    const tap = join(temp, "tap");
+    git(tap, "config", "user.name", "Synthetic");
+    git(tap, "config", "user.email", "synthetic@example.com");
+    writeFileSync(join(tap, "formula.rb"), formula("1.0.0"));
+    git(tap, "add", "formula.rb"); git(tap, "commit", "-m", "initial fixture"); git(tap, "push", "origin", "main");
+    git(temp, "clone", "remote.git", "writer");
+    const writer = join(temp, "writer");
+    git(writer, "config", "user.name", "Synthetic"); git(writer, "config", "user.email", "synthetic@example.com");
+    writeFileSync(join(writer, "formula.rb"), formula("3.0.0"));
+    git(writer, "add", "formula.rb"); git(writer, "commit", "-m", "newer fixture"); git(writer, "push", "origin", "main");
+    const script = workflow("publish-homebrew").jobs.bump.steps.find((step) => step.name.startsWith("Update, commit")).run;
+    execFileSync("bash", ["-e", "-o", "pipefail", "-c", script], {
+      cwd: temp, stdio: "pipe", env: { ...process.env, FORMULA_PATH: "formula.rb", NEW_VER: "2.0.0",
+        NEW_URL: "https://example.com/apple-pim-clis-2.0.0-universal.zip", NEW_SHA: "b".repeat(64) },
+    });
+    expect(readFileSync(join(tap, "formula.rb"), "utf8")).toBe(formula("3.0.0"));
+    expect(git(tap, "rev-parse", "HEAD").trim()).toBe(git(writer, "rev-parse", "HEAD").trim());
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});

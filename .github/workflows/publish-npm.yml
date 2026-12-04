@@ -110,8 +110,11 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           URL="https://registry.npmjs.org/apple-pim-cli/${VERSION}"
-          for attempt in $(seq 1 20); do
-            if curl -fsS -H 'Cache-Control: no-cache' "$URL" -o manifest.json; then
+          deadline=$((SECONDS + 300))
+          while (( SECONDS < deadline )); do
+            remaining=$((deadline - SECONDS))
+            status=0
+            if curl --max-time "$remaining" -fsS -H 'Cache-Control: no-cache' "$URL" -o manifest.json; then
               PUBLISHED=$(node -p "require('./manifest.json').version")
               if [ "$PUBLISHED" = "$VERSION" ]; then
                 echo "apple-pim-cli@$VERSION is live on the registry."
@@ -119,9 +122,17 @@ jobs:
               fi
               echo "::error::Registry served version $PUBLISHED at $URL"
               exit 1
+            else
+              status=$?
             fi
-            echo "Attempt $attempt: $VERSION not on the registry yet; retrying in 15s..."
-            sleep 15
+            if [[ $status -ne 22 ]]; then
+              echo "Registry transport failed (curl status $status)" >&2
+            fi
+            remaining=$((deadline - SECONDS))
+            (( remaining > 0 )) || break
+            delay=15
+            (( remaining < delay )) && delay=$remaining
+            sleep "$delay"
           done
           echo "::error::apple-pim-cli@$VERSION never appeared on the registry after 5 minutes"
           exit 1

@@ -284,6 +284,7 @@ echo "Helper processes:"
 # in lib/cli-runner.js so diagnosis and auto-repair agree on "stuck".
 STALE_HELPER_SECONDS=130
 STUCK_PIDS=()
+HAS_STUCK=false
 while IFS= read -r pid; do
     [[ -n "$pid" ]] || continue
     etime="$(ps -o etime= -p "$pid" 2>/dev/null | tr -d ' ')"
@@ -297,15 +298,16 @@ while IFS= read -r pid; do
     fi
     if (( secs > STALE_HELPER_SECONDS )); then
         STUCK_PIDS+=("$pid")
+        HAS_STUCK=true
         fail "stuck pim-helper (pid $pid, age ${etime:-?}) — blocks ALL helper calls with error -1712"
     else
         ok "pim-helper running (pid $pid, age ${etime:-?}) — likely serving a live call"
     fi
 done < <(pgrep -f "$HELPER_PROC_MARKER" 2>/dev/null || true)
-if [[ ${#STUCK_PIDS[@]} -eq 0 ]] && ! helper_resident; then
+if [[ "$HAS_STUCK" == false ]] && ! helper_resident; then
     ok "no resident helper processes"
 fi
-if [[ ${#STUCK_PIDS[@]} -gt 0 ]]; then
+if [[ "$HAS_STUCK" == true ]]; then
     if [[ "$FIX" == true ]]; then
         for pid in "${STUCK_PIDS[@]}"; do
             kill "$pid" 2>/dev/null && echo "      reaped pid $pid"

@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Synthetic fixtures only. Run with python3 scripts/test/sweep-regressions.test.py."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(os.environ.get("PIM_SWEEP_TEST_ROOT", Path(__file__).resolve().parents[2]))
+sys.dont_write_bytecode = True
+
+
+class SweepTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="pim-sweep-")
+        self.root = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def run_script(self, script, *args, env=None):
+        return subprocess.run(["/bin/bash", str(ROOT / script), *map(str, args)],
+                              env=env, capture_output=True, text=True)
+
+    def fixture(self, path, text, executable=False):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+        if executable:
+            target.chmod(0o755)
+        return target
+
+    def test_verifier_rejects_unknown_and_trailing_options(self):
+        for args in [(self.root, "--unknown"), (self.root, "--require-universal", "extra")]:
+            result = self.run_script("scripts/verify-signed-clis.sh", *args)
+            self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_install_rejects_directory_and_symlink_before_replacing_any_cli(self):
+        for symlink in [False, True]:
+            source, dest = self.root / f"src-{symlink}", self.root / f"dest-{symlink}"
+            source.mkdir()
+            dest.mkdir()
+            for name in ["calendar-cli", "reminder-cli", "contacts-cli", "mail-cli"]:
+                (source / name).write_text("new")
+                (dest / name).write_text("old")
+            (dest / "mail-cli").unlink()
+            if symlink:
+                target = self.root / "directory"
+                target.mkdir()
+                (dest / "mail-cli").symlink_to(target)
+            else:
+                (dest / "mail-cli").mkdir()
+            result = subprocess.run(["/bin/bash", "-c", 'source "$1"; pim_install_verified "$2" "$3"',
+                                     "test", str(ROOT / "scripts/fetch-signed-clis.sh"), str(source), str(dest)],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual((dest / "calendar-cli").read_text(), "old")
+
+    def test_stage_rejects_empty_directory(self):
+        result = self.run_script("scripts/build-helper-app.sh", "--stage", "")
+        self.assertEqual(result.returncode, 2, result.stderr)
+
+    def make_bump_fixture(self):
+        for name in ["bump-version.sh", "check-versions.sh"]:
+            target = self.root / "scripts" / name
+            target.parent.mkdir(exist_ok=True)
+            shutil.copy2(ROOT / "scripts" / name, target)
+        for name in [".claude-plugin/plugin.json", "mcp-server/package.json", "openclaw/package.json", "openclaw/openclaw.plugin.json"]:
+            self.fixture(name, json.dumps({"version": "1.0.0"}))
+        self.fixture(".claude-plugin/marketplace.json", json.dumps({"plugins": [{"version": "1.0.0"}]}))
+        self.fixture("mcp-server/node_modules/.bin/esbuild", "#!/bin/sh\nexit 0\n", True)
+        for dep in ["mailparser", "turndown"]:
+            (self.root / "node_modules" / dep).mkdir(parents=True)
+        self.fixture("bin/npm", '#!/bin/sh\nprintf broken > dist/server.js\n', True)
+        # Test cleanup uses an isolated directory, without a desktop Trash dependency.
+        self.fixture("bin/trash", '#!/bin/sh\npython3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$1"\n', True)
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        return {**os.environ, "PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"]}
+
+    def test_failed_bump_restores_bundle_and_manifests(self):
+        env = self.make_bump_fixture()
+        bundle = self.fixture("mcp-server/dist/server.js", 'name: "apple-pim-mcp",\nversion: "1.0.0",\n')
+        old = bundle.read_bytes()
+        result = subprocess.run(["bash", str(self.root / "scripts/bump-version.sh"), "2.0.0"], env=env, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(bundle.read_bytes(), old)
+        self.assertEqual(json.loads((self.root / "mcp-server/package.json").read_text())["version"], "1.0.0")
+        self.assertFalse((self.root / ".git/apple-pim-version.lock").exists())
+
+    def test_bump_rejects_concurrent_transaction(self):
+        env = self.make_bump_fixture()
+        (self.root / ".git/apple-pim-version.lock").mkdir()
+        result = subprocess.run(["bash", str(self.root / "scripts/bump-version.sh"), "2.0.0"], env=env, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"checkout lock", result.stderr)
+
+    def test_version_check_preserves_whitespace(self):
+        self.make_bump_fixture()
+        self.fixture("mcp-server/dist/server.js", 'name: "apple-pim-mcp",\nversion: "1.0.0",\n')
+        self.fixture("openclaw/package.json", json.dumps({"version": "1.0.0 1.0.0"}))
+        result = subprocess.run(["bash", str(self.root / "scripts/check-versions.sh")], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_formula_updates_paired_source_and_keeps_nested_checksums(self):
+        spec = importlib.util.spec_from_file_location("formula", ROOT / "scripts/update-tap-formula.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        nested = "a" * 64
+        old = 'class Synthetic < Formula\n  on_macos do\n    sha256 "' + nested + '"\n  end\n  url "https://example.com/apple-pim-clis-1.0.0-universal.zip"\n  sha256 "' + "b" * 64 + '"\nend\n'
+        result = module.update(old, "https://example.com/new.zip", "c" * 64, "2.0.0")
+        self.assertIn('    sha256 "' + nested + '"', result)
+        self.assertIn('  url "https://example.com/new.zip"\n  sha256 "' + "c" * 64 + '"', result)
+        self.assertEqual(module.update(old, "https://example.com/older.zip", "c" * 64, "0.9.0"), old)
+        with self.assertRaises(ValueError):
+            module.update(old.replace('  sha256 "' + "b" * 64 + '"', ''), "https://example.com/new.zip", "c" * 64, "2.0.0")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -163,7 +163,7 @@ final class AllDayDueDateTests: XCTestCase {
 
     func testRejectsNonDates() {
         XCTAssertFalse(isDateOnlyString(""))
-        XCTAssertFalse(isDateOnlyString("tomorrow"))
+        XCTAssertTrue(isDateOnlyString("tomorrow"))
         XCTAssertFalse(isDateOnlyString("next week"))
     }
 

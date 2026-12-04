@@ -389,7 +389,9 @@ func ensureMailRunning(launch: Bool = false) throws {
         launchError = error
         group.leave()
     }
-    _ = group.wait(timeout: .now() + 30)
+    guard group.wait(timeout: .now() + 30) == .success else {
+        throw CLIError.appNotRunning("Mail.app launch timed out.")
+    }
 
     if let launchError {
         throw CLIError.appNotRunning("Failed to launch Mail.app: \(launchError.localizedDescription)")

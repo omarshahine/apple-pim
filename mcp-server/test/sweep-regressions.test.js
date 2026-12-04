@@ -1,0 +1,33 @@
+import { it, expect, vi } from "vitest";
+import { withAgentDX } from "../../lib/agent-dx.js";
+import { handleCalendar } from "../../lib/handlers/calendar.js";
+import { handleReminder } from "../../lib/handlers/reminder.js";
+import { handleContact } from "../../lib/handlers/contact.js";
+import { handleMail } from "../../lib/handlers/mail.js";
+
+for (const [tool, handler, args] of [
+  ["calendar", handleCalendar, { action: "create", title: "Sample" }],
+  ["calendar", handleCalendar, { action: "delete" }],
+  ["calendar", handleCalendar, { action: "batch_create", events: [{}] }],
+  ["reminder", handleReminder, { action: "create" }],
+  ["reminder", handleReminder, { action: "move_subtask", id: "sample" }],
+  ["reminder", handleReminder, { action: "batch_complete", ids: [] }],
+  ["contact", handleContact, { action: "update" }],
+  ["mail", handleMail, { action: "send", to: [], subject: "Sample", body: "Sample" }],
+  ["mail", handleMail, { action: "move", id: "sample" }],
+]) {
+  for (const dryRun of [true, false]) {
+    it(`${tool} ${args.action} validates inputs (dryRun=${dryRun})`, async () => {
+      const cli = vi.fn();
+      await expect(withAgentDX(tool, handler)({ ...args, dryRun }, cli)).rejects.toThrow();
+      expect(cli).not.toHaveBeenCalled();
+    });
+  }
+}
+for (const action of ["items", "search"]) {
+  it(`forwards reminder ${action} bounds to the CLI before limiting`, async () => {
+    const cli = vi.fn().mockResolvedValue({});
+    await handleReminder({ action, query: "sample", lastDays: 2, nextDays: 3, limit: 1 }, cli);
+    expect(cli.mock.calls[0][1]).toEqual(expect.arrayContaining(["--last-days", "2", "--next-days", "3"]));
+  });
+}

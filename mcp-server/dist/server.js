@@ -49630,7 +49630,11 @@ async function awaitDispatcherExit(scratch, outFile, errFile, isCancelled = () =
   const start = Date.now();
   let seen = false;
   while (!isCancelled()) {
-    const { out } = await pgrep(pattern);
+    const { code, out } = await pgrep(pattern);
+    if (code !== void 0 && code !== 0 && code !== 1) {
+      await new Promise((r) => setTimeout(r, pollMs));
+      continue;
+    }
     const resident = out.trim() !== "";
     if (resident) {
       seen = true;
@@ -49645,18 +49649,33 @@ async function awaitDispatcherExit(scratch, outFile, errFile, isCancelled = () =
 var helperChain = Promise.resolve();
 var helperReadsStore = /* @__PURE__ */ new Map();
 function runViaHelper(cli, args, env, timeoutMs, binDir) {
-  const invoke = () => launchHelper(cli, args, env, timeoutMs, binDir);
-  const chained = helperChain.then(invoke, invoke);
-  helperChain = chained.then(
-    () => void 0,
-    () => void 0
-  );
-  return chained;
+  let complete, fail;
+  const result = new Promise((resolve2, reject) => {
+    complete = resolve2;
+    fail = reject;
+  });
+  const invoke = async () => {
+    let release;
+    const idle = new Promise((resolve2) => {
+      release = resolve2;
+    });
+    launchHelper(cli, args, env, timeoutMs, binDir, { onIdle: release }).then(complete, fail);
+    await idle;
+  };
+  helperChain = helperChain.then(invoke, invoke);
+  return result;
 }
-async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr/bin/open" } = {}) {
-  await reapStaleHelpers();
+async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr/bin/open", onIdle = () => {
+} } = {}) {
+  let scratch;
+  try {
+    await reapStaleHelpers();
+    scratch = mkdtempSync(join(tmpdir(), "pim-helper-"));
+  } catch (error3) {
+    onIdle();
+    throw error3;
+  }
   return new Promise((resolve2, reject) => {
-    const scratch = mkdtempSync(join(tmpdir(), "pim-helper-"));
     const outFile = join(scratch, "out");
     const errFile = join(scratch, "err");
     const cleanup = () => {
@@ -49664,6 +49683,7 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
         rmSync(scratch, { recursive: true, force: true });
       } catch {
       }
+      onIdle();
     };
     const openArgs = [
       "-W",
@@ -49676,18 +49696,26 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
       ...args
     ];
     const helperEnv = { ...env, APPLE_PIM_BIN_DIR: binDir };
-    const proc = spawnProcess(openBin, openArgs, { env: helperEnv });
+    let proc;
+    try {
+      proc = spawnProcess(openBin, openArgs, { env: helperEnv });
+    } catch (error3) {
+      cleanup();
+      reject(error3);
+      return;
+    }
     let openStderr = "";
     let killed = false;
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       killed = true;
       proc.kill("SIGTERM");
-      cleanup();
       reject(
         new Error(
-          `Helper timed out after ${timeoutMs}ms. If a macOS permission dialog is on screen, answer it and retry \u2014 the grant persists.`
+          `Helper timed out after ${timeoutMs}ms. The operation outcome is unknown; inspect the target before another write.`
         )
       );
+      await awaitDispatcherExit(scratch, outFile, errFile);
+      cleanup();
     }, timeoutMs);
     proc.stderr.on("data", (data) => {
       openStderr += data.toString();
@@ -49939,7 +49967,7 @@ var agentDXProperties = {
   },
   dryRun: {
     type: "boolean",
-    description: "If true, validate inputs and return a preview of what the operation would do without executing it. Only applies to mutation actions (create, update, delete, send, etc.)."
+    description: "If true, validate required action inputs and return a preview without CLI calls. Permissions, target existence, date parsing, attachment policy and other live-state checks run only during execution. Only applies to mutations."
   }
 };
 var tools = [
@@ -50080,8 +50108,8 @@ var tools = [
           description: "Filter reminders by time (items)"
         },
         completed: { type: "boolean", description: "Include completed reminders" },
-        lastDays: { type: "number", description: "Include reminders due from N days ago" },
-        nextDays: { type: "number", description: "Include reminders due up to N days ahead" },
+        lastDays: { type: "number", description: "items/search: due from N days ago (inclusive local day). Intersects named filters, excludes undated reminders, applied before limit." },
+        nextDays: { type: "number", description: "items/search: due through N days ahead (inclusive local day). Intersects named filters, excludes undated reminders, applied before limit." },
         limit: { type: "number", description: "Maximum results" },
         query: { type: "string", description: "Search query (search)" },
         title: { type: "string", description: "Reminder title (create/update/add_subtask)" },
@@ -50620,6 +50648,53 @@ function formatRecipients(to) {
   return list2.join(", ");
 }
 
+// ../lib/mutation-validation.js
+function validateMutation(tool, args) {
+  const required2 = (key) => {
+    if (typeof args[key] !== "string" || !args[key].trim()) {
+      throw new Error(`${key} is required for ${tool} ${args.action}`);
+    }
+  };
+  const array2 = (key) => {
+    if (!Array.isArray(args[key]) || !args[key].length) throw new Error(`${key} array is required and cannot be empty`);
+  };
+  if (["update", "delete", "complete", "set_flag", "move_subtask", "set_section", "set_tags", "move", "reply", "save_attachment"].includes(args.action)) required2("id");
+  if (args.action === "create") {
+    if (tool === "calendar" || tool === "reminder") required2("title");
+    if (tool === "calendar") required2("start");
+  }
+  if (args.action === "batch_create") {
+    const key = tool === "calendar" ? "events" : "reminders";
+    array2(key);
+    for (const item of args[key]) {
+      if (!item || typeof item !== "object") throw new Error(`${key} must contain objects`);
+      validateMutation(tool, { ...item, action: "create" });
+    }
+  }
+  if (["batch_complete", "batch_delete", "batch_update"].includes(args.action)) {
+    array2("ids");
+    if (args.ids.some((id) => typeof id !== "string" || !id.trim())) throw new Error("ids must contain nonempty strings");
+  }
+  if (args.action === "send") {
+    const to = Array.isArray(args.to) ? args.to : [args.to];
+    if (!to.length || to.some((value) => typeof value !== "string" || !value.trim())) throw new Error("At least one recipient (to) is required for send");
+    required2("subject");
+    required2("body");
+  }
+  if (args.action === "reply") required2("body");
+  if (args.action === "move") required2("toMailbox");
+  if (args.action === "add_subtask") {
+    required2("parentId");
+    required2("title");
+  }
+  if (args.action === "move_subtask" && Boolean(args.parentId) === Boolean(args.topLevel)) throw new Error("Pass exactly one of parentId or topLevel: true for reminder move_subtask");
+  if (args.action === "set_section") required2("section");
+  if (args.action === "set_tags") {
+    const add = args.addTags ?? [], remove = args.removeTags ?? [];
+    if (!Array.isArray(add) || !Array.isArray(remove) || !add.length && !remove.length) throw new Error("addTags and/or removeTags are required");
+  }
+}
+
 // ../lib/agent-dx.js
 var toolSchemaMap = Object.fromEntries(tools.map((t) => [t.name, t]));
 function withAgentDX(toolName, handler) {
@@ -50635,6 +50710,7 @@ function withAgentDX(toolName, handler) {
         description: schema.description
       };
     }
+    if (isMutation(toolName, args.action)) validateMutation(toolName, args);
     if (args.dryRun) {
       if (isMutation(toolName, args.action)) {
         return buildDryRunResponse(toolName, args);
@@ -50844,6 +50920,9 @@ async function handleReminder(args, runCLI2) {
       return await runCLI2("reminder-cli", ["lists", ...metadataArgs(args)]);
     case "items":
       cliArgs.push("items");
+      for (const key of ["lastDays", "nextDays"]) {
+        if (args[key] !== void 0) cliArgs.push(key === "lastDays" ? "--last-days" : "--next-days", String(args[key]));
+      }
       if (args.list) cliArgs.push("--list", args.list);
       if (args.filter) cliArgs.push("--filter", args.filter);
       if (!args.filter && args.completed) cliArgs.push("--completed");
@@ -50856,6 +50935,9 @@ async function handleReminder(args, runCLI2) {
     case "search":
       if (!args.query) throw new Error("Search query is required for reminder search");
       cliArgs.push("search", args.query);
+      for (const key of ["lastDays", "nextDays"]) {
+        if (args[key] !== void 0) cliArgs.push(key === "lastDays" ? "--last-days" : "--next-days", String(args[key]));
+      }
       if (args.list) cliArgs.push("--list", args.list);
       if (args.completed) cliArgs.push("--completed");
       if (args.limit) cliArgs.push("--limit", String(args.limit));
@@ -62640,58 +62722,22 @@ linkify.add("@", {
   }
 });
 var MAX_HTML_NESTING_DEPTH = 1e3;
-var HTML_VOID_ELEMENTS = /* @__PURE__ */ new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
-var HTML_IMPLIED_END_ELEMENTS = /* @__PURE__ */ new Set(["p", "li", "dt", "dd", "option", "optgroup", "tr", "td", "th", "thead", "tbody", "tfoot", "rt", "rp"]);
-function isTagNameChar(code) {
-  return code >= 97 && code <= 122 || code >= 65 && code <= 90 || code >= 48 && code <= 57 || code === 45 || code === 58 || code === 95;
-}
 function exceedsHtmlNestingDepth(html, maxDepth) {
-  let stack = [];
-  let open2 = /* @__PURE__ */ new Map();
-  let len = html.length;
-  let i = html.indexOf("<");
-  while (i >= 0) {
-    let pos = i + 1;
-    if (html.startsWith("!--", pos)) {
-      let end2 = html.indexOf("-->", pos + 3);
-      i = end2 < 0 ? -1 : html.indexOf("<", end2 + 3);
-      continue;
-    }
-    let closing = html.charCodeAt(pos) === 47;
-    if (closing) {
-      pos++;
-    }
-    let nameStart = pos;
-    while (pos < len && isTagNameChar(html.charCodeAt(pos))) {
-      pos++;
-    }
-    if (pos === nameStart) {
-      i = html.indexOf("<", pos);
-      continue;
-    }
-    let name2 = html.slice(nameStart, pos).toLowerCase();
-    let end = html.indexOf(">", pos);
-    if (end < 0) {
-      break;
-    }
-    if (!HTML_VOID_ELEMENTS.has(name2) && !HTML_IMPLIED_END_ELEMENTS.has(name2)) {
-      if (!closing) {
-        stack.push(name2);
-        open2.set(name2, (open2.get(name2) || 0) + 1);
-        if (stack.length > maxDepth) {
-          return true;
-        }
-      } else if (open2.get(name2)) {
-        let popped;
-        do {
-          popped = stack.pop();
-          open2.set(popped, open2.get(popped) - 1);
-        } while (popped !== name2);
+  let depth = 0;
+  let exceeded = false;
+  const parser = new Parser({
+    onopentag() {
+      if (++depth > maxDepth) {
+        exceeded = true;
+        parser.pause();
       }
+    },
+    onclosetag() {
+      depth--;
     }
-    i = html.indexOf("<", end + 1);
-  }
-  return false;
+  });
+  parser.end(html);
+  return exceeded;
 }
 var REFUSED_CHARSET = /^(?:(?:cs)?unicode11)?utf7(?:imap)?$|^base64$|^hex$/;
 function isRefusedCharset(charset) {

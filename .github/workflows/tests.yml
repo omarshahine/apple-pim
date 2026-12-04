@@ -60,6 +60,9 @@ jobs:
       - name: Install atomicity
         run: bash scripts/test/fetch-signed-clis.test.sh
 
+      - name: Follow-up script regressions
+        run: python3 scripts/test/sweep-regressions.test.py
+
   mcp-server-tests:
     name: MCP Server (Node)
     needs: changes
@@ -206,13 +209,19 @@ jobs:
         # warning, which keeps this job off 10x-priced macOS runners.
         run: npm install --force
 
+      - name: Verify the SDK the plugin tests load
+        id: installed-sdk
+        run: |
+          installed=$(node scripts/check-installed-sdk.mjs)
+          echo "version=$installed" >> "$GITHUB_OUTPUT"
+
       - name: Run OpenClaw plugin tests
         working-directory: openclaw
         run: npm test
 
       - name: Record that the suite actually ran
         env:
-          VERSION: ${{ steps.sdk.outputs.version }}
+          VERSION: ${{ steps.installed-sdk.outputs.version }}
         run: |
           echo "### OpenClaw plugin tests: RAN against openclaw@$VERSION" >> "$GITHUB_STEP_SUMMARY"
 

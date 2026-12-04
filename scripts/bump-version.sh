@@ -31,6 +31,11 @@ fi
 
 cd "$(dirname "$0")/.."
 
+# One transaction per checkout, including snapshot and rollback.
+BUMP_LOCK="$(git rev-parse --git-path apple-pim-version.lock)"
+mkdir "$BUMP_LOCK" 2>/dev/null || { echo "error: another version bump holds the checkout lock" >&2; exit 1; }
+trap 'rmdir "$BUMP_LOCK"' EXIT
+
 if ! command -v jq >/dev/null 2>&1; then
   echo "error: jq is required (brew install jq)" >&2
   exit 2
@@ -82,6 +87,11 @@ BUMP_FILES=(
   openclaw/openclaw.plugin.json
 )
 BUMP_BACKUP="$(mktemp -d)"
+BUNDLE_EXISTED=false
+if [[ -f mcp-server/dist/server.js ]]; then
+  BUNDLE_EXISTED=true
+  cp mcp-server/dist/server.js "$BUMP_BACKUP/server.js"
+fi
 for f in "${BUMP_FILES[@]}"; do
   mkdir -p "$BUMP_BACKUP/$(dirname "$f")"
   cp "$f" "$BUMP_BACKUP/$f"
@@ -90,10 +100,16 @@ bump_rollback() {
   local status=$?
   if [ "$status" -ne 0 ]; then
     for f in "${BUMP_FILES[@]}"; do cp "$BUMP_BACKUP/$f" "$f"; done
+    if [[ "$BUNDLE_EXISTED" == true ]]; then
+      cp "$BUMP_BACKUP/server.js" mcp-server/dist/server.js
+    elif [[ -e mcp-server/dist/server.js ]]; then
+      trash mcp-server/dist/server.js
+    fi
     echo >&2
     echo "error: bump failed; version files rolled back (nothing was changed)." >&2
   fi
-  rm -rf "$BUMP_BACKUP"
+  trash "$BUMP_BACKUP"
+  rmdir "$BUMP_LOCK"
   return $status
 }
 trap bump_rollback EXIT

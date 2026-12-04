@@ -406,6 +406,7 @@ func setReminderDueDate(_ reminder: EKReminder, to due: DateComponents?) {
 /// and would otherwise be misread as all-day.
 func isDateOnlyString(_ string: String) -> Bool {
     let trimmed = string.trimmingCharacters(in: .whitespaces)
+    if ["today", "tomorrow", "yesterday"].contains(trimmed.lowercased()) { return true }
     let patterns = [#"^\d{4}-\d{1,2}-\d{1,2}$"#, #"^\d{1,2}/\d{1,2}/\d{4}$"#]
     return patterns.contains { trimmed.range(of: $0, options: .regularExpression) != nil }
 }
@@ -578,7 +579,7 @@ func dayStringToEKDay(_ day: String) -> EKRecurrenceDayOfWeek? {
     }
 }
 
-func parseRecurrenceRule(_ json: String) -> EKRecurrenceRule? {
+func parseRecurrenceRule(_ json: String) throws -> EKRecurrenceRule? {
     guard let data = json.data(using: .utf8),
           let recurrence = try? JSONDecoder().decode(RecurrenceJSON.self, from: data) else {
         return nil
@@ -604,7 +605,10 @@ func parseRecurrenceRule(_ json: String) -> EKRecurrenceRule? {
 
     // Parse end condition
     var recurrenceEnd: EKRecurrenceEnd? = nil
-    if let endDateStr = recurrence.endDate, let endDate = parseDate(endDateStr) {
+    if let endDateStr = recurrence.endDate {
+        guard let endDate = parseDate(endDateStr) else {
+            throw CLIError.invalidInput("Invalid recurrence end date: \(endDateStr)")
+        }
         recurrenceEnd = EKRecurrenceEnd(end: endDate)
     } else if let count = recurrence.occurrenceCount {
         recurrenceEnd = EKRecurrenceEnd(occurrenceCount: count)
@@ -697,6 +701,25 @@ struct ListLists: AsyncParsableCommand {
     }
 }
 
+struct DueWindowOptions: ParsableArguments {
+    @Option(name: .long, help: "Due from N local days ago, inclusive") var lastDays: Int?
+    @Option(name: .long, help: "Due through N local days ahead, inclusive") var nextDays: Int?
+
+    func validate() throws {
+        if let lastDays, lastDays < 0 { throw ValidationError("last-days must be nonnegative") }
+        if let nextDays, nextDays < 0 { throw ValidationError("next-days must be nonnegative") }
+    }
+
+    func includes(_ components: DateComponents?, now: Date, calendar: Calendar = .current) -> Bool {
+        guard lastDays != nil || nextDays != nil else { return true }
+        guard let components, let due = calendar.date(from: components) else { return false }
+        let today = calendar.startOfDay(for: now)
+        if let lastDays, let lower = calendar.date(byAdding: .day, value: -lastDays, to: today), due < lower { return false }
+        if let nextDays, let upper = calendar.date(byAdding: .day, value: nextDays + 1, to: today), due >= upper { return false }
+        return true
+    }
+}
+
 struct ListReminders: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "items",
@@ -716,6 +739,8 @@ struct ListReminders: AsyncParsableCommand {
 
     @Option(name: .long, help: "Maximum number of reminders")
     var limit: Int = 100
+
+    @OptionGroup var dueWindow: DueWindowOptions
 
     @OptionGroup var metadataOptions: MetadataOptions
 
@@ -795,6 +820,7 @@ struct ListReminders: AsyncParsableCommand {
                     return true
                 }
             }
+            .filter { dueWindow.includes($0.dueDateComponents, now: now) }
             .sorted { a, b in
                 // Sort by due date (earliest first), undated last
                 let dateA = a.dueDateComponents.flatMap { calendar.date(from: $0) }
@@ -877,6 +903,8 @@ struct SearchReminders: AsyncParsableCommand {
     @Option(name: .long, help: "Maximum results")
     var limit: Int = 50
 
+    @OptionGroup var dueWindow: DueWindowOptions
+
     @OptionGroup var metadataOptions: MetadataOptions
 
     func run() async throws {
@@ -903,6 +931,7 @@ struct SearchReminders: AsyncParsableCommand {
         }
 
         let queryLower = query.lowercased()
+        let now = Date()
         let filtered = reminders
             .filter { reminder in
                 let title = reminder.title?.lowercased() ?? ""
@@ -910,6 +939,7 @@ struct SearchReminders: AsyncParsableCommand {
                 return title.contains(queryLower) || notes.contains(queryLower)
             }
             .filter { completed || !$0.isCompleted }
+            .filter { dueWindow.includes($0.dueDateComponents, now: now) }
             .prefix(limit)
             .map { reminderToDict($0) }
 
@@ -1013,7 +1043,7 @@ struct CreateReminder: AsyncParsableCommand {
         }
 
         // Add recurrence rule if specified
-        if let recurrenceJSON = recurrence, let rule = parseRecurrenceRule(recurrenceJSON) {
+        if let recurrenceJSON = recurrence, let rule = try parseRecurrenceRule(recurrenceJSON) {
             reminder.addRecurrenceRule(rule)
         }
 
@@ -1176,7 +1206,7 @@ struct UpdateReminder: AsyncParsableCommand {
                 }
             }
             // Add new recurrence rule
-            if let rule = parseRecurrenceRule(recurrenceJSON) {
+            if let rule = try parseRecurrenceRule(recurrenceJSON) {
                 reminder.addRecurrenceRule(rule)
             }
         }
@@ -1355,7 +1385,7 @@ struct BatchCreateReminder: AsyncParsableCommand {
                 if let recurrenceInput = reminderInput.recurrence {
                     let recurrenceJSON = try JSONEncoder().encode(recurrenceInput)
                     if let recurrenceStr = String(data: recurrenceJSON, encoding: .utf8),
-                       let rule = parseRecurrenceRule(recurrenceStr) {
+                       let rule = try parseRecurrenceRule(recurrenceStr) {
                         reminder.addRecurrenceRule(rule)
                     }
                 }

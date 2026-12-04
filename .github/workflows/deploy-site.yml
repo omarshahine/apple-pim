@@ -6,6 +6,10 @@ on:
     paths: ['site/**']
   workflow_dispatch:
 
+concurrency:
+  group: production-site
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -29,10 +33,22 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Skip superseded production revisions
+        id: current
+        working-directory: .
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          test -n "$latest"
+          if [[ "$GITHUB_SHA" == "$latest" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # astro build -> cf-wrangler build (Build Output) -> cf deploy --prebuilt
       - name: Build and deploy to Workers static assets
+        if: steps.current.outputs.deploy == 'true'
         run: npm run deploy -- --message "${GITHUB_SHA}"
 
       # The omarknows.app zone caches HTML at the edge; drop this host's copy.
       - name: Purge edge cache
+        if: steps.current.outputs.deploy == 'true'
         run: npx cf cache purge -z omarknows.app --body '{"hosts":["apple-pim.omarknows.app"]}' --force
