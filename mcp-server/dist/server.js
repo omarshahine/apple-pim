@@ -49694,10 +49694,18 @@ function isOpenWaitFailure(openStderr) {
 var HELPER_RECOVERY_TIMEOUT_MS = 3e4;
 var runViaHelper = createHelperQueue(launchHelper);
 var helperReadsStore = /* @__PURE__ */ new Map();
-async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr/bin/open", onIdle = () => {
+async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr/bin/open", helperApp = helperAppPath(), onIdle = () => {
 }, recoveryTimeoutMs = HELPER_RECOVERY_TIMEOUT_MS } = {}) {
   let scratch;
   try {
+    const readCommands = /* @__PURE__ */ new Set(["auth-status", "auth-check", "list", "lists", "events", "items", "get", "search", "groups", "containers", "accounts", "mailboxes", "messages", "--help", "--version"]);
+    const isRead = readCommands.has(args[0]) || args[0] === "config" && args[1] === "show";
+    if (!isRead) {
+      const protocol = await runQuick("/usr/bin/plutil", ["-extract", "ApplePIMCompletionProtocolVersion", "raw", "-o", "-", join(helperApp, "Contents", "Info.plist")]);
+      if (protocol.code !== 0 || !/^\d+$/.test(protocol.out.trim()) || Number(protocol.out.trim()) < 1) {
+        throw new Error("No write was started: Apple PIM Helper.app must be updated to support completion markers. Run ./setup.sh --install from an updated apple-pim release, then retry.");
+      }
+    }
     await reapStaleHelpers();
     scratch = mkdtempSync(join(tmpdir(), "pim-helper-"));
   } catch (error3) {
@@ -49721,7 +49729,7 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
     const openArgs = [
       "-W",
       "-a",
-      helperAppPath(),
+      helperApp,
       "--args",
       cli,
       outFile,
@@ -50719,7 +50727,6 @@ function validateMutation(tool, args) {
   }
   if (["batch_complete", "batch_delete", "batch_update"].includes(args.action)) {
     array2("ids");
-    if (args.ids.some((id) => typeof id !== "string" || !id.trim())) throw new Error("ids must contain nonempty strings");
   }
   if (args.action === "send") {
     const to = Array.isArray(args.to) ? args.to : [args.to];

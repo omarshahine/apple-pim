@@ -33,6 +33,7 @@ jobs:
             node:
               - 'helper/launcher.c'
               - 'helper/pim-helper'
+              - 'helper/Info.plist'
               - 'lib/**'
               - 'mcp-server/**'
               - 'package.json'

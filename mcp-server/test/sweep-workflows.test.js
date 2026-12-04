@@ -190,4 +190,5 @@ it("runs portable workflow checks on Linux and gates launcher checks on macOS so
   const filter = load(jobs.changes.steps.find((step) => step.id === "filter").with.filters);
   expect(filter.node).toContain("helper/launcher.c");
   expect(filter.node).toContain("helper/pim-helper");
+  expect(filter.node).toContain("helper/Info.plist");
 });

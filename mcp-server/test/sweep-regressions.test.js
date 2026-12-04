@@ -42,6 +42,16 @@ it("preserves indexed partial failures for a mixed calendar batch", async () => 
   await expect(withAgentDX("calendar", handleCalendar)({ action: "batch_create", events }, cli)).resolves.toEqual(result);
   expect(cli).toHaveBeenCalledWith("calendar-cli", ["batch-create", "--json", JSON.stringify(events)]);
 });
+
+for (const action of ["batch_complete", "batch_delete"]) {
+  it(`preserves per-ID failures for mixed reminder ${action}`, async () => {
+    const ids = ["synthetic-valid-id", ""];
+    const result = { success: false, count: 1, errors: [{ id: "", error: "Reminder not found" }] };
+    const cli = vi.fn().mockResolvedValue(result);
+    await expect(withAgentDX("reminder", handleReminder)({ action, ids }, cli)).resolves.toEqual(result);
+    expect(cli).toHaveBeenCalledWith("reminder-cli", [action.replace("_", "-"), "--json", JSON.stringify(ids)]);
+  });
+}
 for (const dryRun of [true, false]) {
   it(`accepts an explicit false mail flag (dryRun=${dryRun})`, async () => {
     const cli = vi.fn().mockResolvedValue({ success: true });

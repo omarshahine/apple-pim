@@ -139,6 +139,16 @@ class SweepTests(unittest.TestCase):
         self.assertFalse((self.root / ".git/apple-pim-version.lock").exists())
         self.assertFalse((self.root / ".git/apple-pim-version-recovery").exists())
 
+    def test_successful_build_reports_lock_release_failure(self):
+        env = self.make_bump_fixture()
+        self.fixture("mcp-server/dist/server.js", 'name: "apple-pim-mcp",\nversion: "1.0.0",\n')
+        self.fixture("bin/npm", '#!/bin/sh\nprintf \'name: "apple-pim-mcp",\\nversion: "2.0.0",\\n\' > dist/server.js\n', True)
+        self.fixture("bin/rmdir", "#!/bin/sh\nexit 1\n", True)
+        result = subprocess.run(["bash", str(self.root / "scripts/bump-version.sh"), "2.0.0"], env=env, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.root / ".git/apple-pim-version.lock").exists())
+        self.assertEqual(json.loads((self.root / "mcp-server/package.json").read_text())["version"], "2.0.0")
+
     def test_version_check_preserves_whitespace(self):
         self.make_bump_fixture()
         self.fixture("mcp-server/dist/server.js", 'name: "apple-pim-mcp",\nversion: "1.0.0",\n')

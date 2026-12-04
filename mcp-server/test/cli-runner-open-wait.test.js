@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,6 +58,8 @@ onMac("launchHelper when open -W cannot wait", () => {
   function setup() {
     dir = mkdtempSync(join(tmpdir(), "pim-fake-open-"));
     fakeOpen = join(dir, "open");
+    mkdirSync(join(dir, "Contents"));
+    copyFileSync(fileURLToPath(new URL("../../helper/Info.plist", import.meta.url)), join(dir, "Contents/Info.plist"));
     writeFileSync(join(dir, "contacts-cli"), '#!/bin/zsh\nsleep "${FAKE_DELAY:-0.4}"\nprint -rn -- "$FAKE_PAYLOAD"\nexit "${FAKE_CLI_RC:-0}"\n', { mode: 0o755 });
     writeFileSync(
       fakeOpen,
@@ -80,8 +82,37 @@ onMac("launchHelper when open -W cannot wait", () => {
 
   const run = (env) =>
     launchHelper("contacts-cli", ["auth-status"], { PATH: "/usr/bin:/bin", FAKE_DISPATCHER: fileURLToPath(new URL("../../helper/pim-helper", import.meta.url)), ...env }, 10_000, dir, {
-      openBin: fakeOpen,
+      openBin: fakeOpen, helperApp: dir,
     });
+
+  for (const version of [null, 0]) {
+    it(`rejects a mutation before launching a legacy helper (version ${version})`, async () => {
+      setup();
+      writeFileSync(join(dir, "Contents/Info.plist"), `<?xml version="1.0"?><plist version="1.0"><dict>${version === null ? "" : `<key>ApplePIMCompletionProtocolVersion</key><integer>${version}</integer>`}</dict></plist>`);
+      const launched = join(dir, "launched");
+      let released = false;
+      await expect(launchHelper("contacts-cli", ["update"], { FAKE_OUT_LOCATION: launched }, 1000, dir, {
+        openBin: fakeOpen, helperApp: dir, onIdle: () => { released = true; },
+      })).rejects.toThrow("./setup.sh --install");
+      expect(existsSync(launched)).toBe(false);
+      expect(released).toBe(true);
+    });
+  }
+
+  it("allows a legacy helper to read without a completion marker", async () => {
+    setup();
+    writeFileSync(join(dir, "Contents/Info.plist"), '<?xml version="1.0"?><plist version="1.0"><dict/></plist>');
+    writeFileSync(fakeOpen, `#!/bin/zsh\nwhile [[ $1 != --args ]]; do shift; done; shift\nprint -rn -- '{"authorization":"authorized"}' > "$2"\n`);
+    await expect(run({})).resolves.toEqual({ authorization: "authorized" });
+  });
+
+  it("allows mutations with the shipped completion protocol", async () => {
+    setup();
+    await expect(launchHelper("contacts-cli", ["update"], {
+      PATH: "/usr/bin:/bin", FAKE_DISPATCHER: fileURLToPath(new URL("../../helper/pim-helper", import.meta.url)),
+      FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT, FAKE_PAYLOAD: '{"success":true}', FAKE_DELAY: "0.01",
+    }, 1000, dir, { openBin: fakeOpen, helperApp: dir })).resolves.toEqual({ success: true });
+  });
 
   it("resolves the helper's output when open exits 1 (the smoke-test failure)", async () => {
     setup();
@@ -128,7 +159,7 @@ onMac("launchHelper when open -W cannot wait", () => {
     await expect(launchHelper("contacts-cli", ["update"], {
       PATH: "/usr/bin:/bin", FAKE_DISPATCHER: fileURLToPath(new URL("../../helper/pim-helper", import.meta.url)), FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT,
       FAKE_PAYLOAD: "{}",
-    }, 100, dir, { openBin: fakeOpen, onIdle: release })).rejects.toThrow("outcome is unknown");
+    }, 100, dir, { openBin: fakeOpen, helperApp: dir, onIdle: release })).rejects.toThrow("outcome is unknown");
     expect(idle).toBe(false);
     await stopped;
     expect(Date.now() - start).toBeGreaterThanOrEqual(400);
@@ -141,7 +172,7 @@ onMac("launchHelper when open -W cannot wait", () => {
     await expect(launchHelper("contacts-cli", ["update"], {
       PATH: "/usr/bin:/bin", FAKE_DISPATCHER: fileURLToPath(new URL("../../helper/pim-helper", import.meta.url)),
       FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT, FAKE_DELAY: "0", FAKE_OPEN_HOLD: "1", FAKE_PAYLOAD: "{}",
-    }, 200, dir, { openBin: fakeOpen, onIdle: release, recoveryTimeoutMs: 1000 })).rejects.toThrow("indeterminate");
+    }, 200, dir, { openBin: fakeOpen, helperApp: dir, onIdle: release, recoveryTimeoutMs: 1000 })).rejects.toThrow("indeterminate");
     expect(await idle).toBeUndefined();
   });
 
@@ -154,7 +185,7 @@ onMac("launchHelper when open -W cannot wait", () => {
       PATH: "/usr/bin:/bin", FAKE_DISPATCHER: fileURLToPath(new URL("../../helper/pim-helper", import.meta.url)),
       FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT, FAKE_PAYLOAD: "{}",
       FAKE_LAUNCH_DELAY: "0.6", FAKE_DELAY: "0.2", FAKE_OUT_LOCATION: location,
-    }, 200, dir, { openBin: fakeOpen, onIdle: release, recoveryTimeoutMs: 20 })).rejects.toThrow("indeterminate");
+    }, 200, dir, { openBin: fakeOpen, helperApp: dir, onIdle: release, recoveryTimeoutMs: 20 })).rejects.toThrow("indeterminate");
     const state = await idle;
     const out = readFileSync(location, "utf8").trim();
     expect(state.error.message).toContain("indeterminate");

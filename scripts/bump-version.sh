@@ -130,7 +130,8 @@ fs.rmSync(dir, { recursive: true });
     fi
   fi
   rmdir "$BUMP_LOCK" || status=1
-  return $status
+  trap - EXIT
+  exit "$status"
 }
 trap bump_rollback EXIT
 
