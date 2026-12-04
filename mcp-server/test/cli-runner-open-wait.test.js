@@ -45,6 +45,22 @@ describe("awaitDispatcherExit (injected pgrep)", () => {
     return d;
   };
 
+  for (const partialOutput of [false, true]) {
+    it(`holds recovery past the appearance grace until a delayed dispatcher exits (partial output=${partialOutput})`, async () => {
+      const scratch = scratchDir();
+      const out = join(scratch, "out");
+      if (partialOutput) writeFileSync(out, "partial");
+      let polls = 0;
+      await awaitDispatcherExit(scratch, out, join(scratch, "err"), () => false, {
+        recoverStale: true, launcherPid: 999, appearGraceMs: 0, pollMs: 1,
+        pgrep: async () => ({ code: ++polls === 1 || polls === 4 ? 0 : 1, out: polls === 1 ? "999\n" : polls === 4 ? "101\n" : "" }),
+        getChildren: async () => ({ code: 1, out: "" }),
+        reap: async () => {},
+      });
+      expect(polls).toBe(5);
+    });
+  }
+
   it("runs stale recovery while waiting and retains the slot for surviving children", async () => {
     const scratch = scratchDir();
     let polls = 0, recoveries = 0;

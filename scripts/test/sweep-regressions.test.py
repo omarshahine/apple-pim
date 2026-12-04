@@ -137,6 +137,7 @@ class SweepTests(unittest.TestCase):
         result = subprocess.run(["bash", str(self.root / "scripts/bump-version.sh"), "2.0.0"], env=env, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((self.root / ".git/apple-pim-version.lock").exists())
+        self.assertFalse((self.root / ".git/apple-pim-version-recovery").exists())
 
     def test_version_check_preserves_whitespace(self):
         self.make_bump_fixture()

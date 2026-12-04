@@ -1,6 +1,25 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { createHelperQueue } from "../../lib/helper-queue.js";
 import { execFileSync } from "node:child_process";
+
+it("rejects an expired entry at dequeue before an overdue timer can run", async () => {
+  vi.useFakeTimers();
+  try {
+    let releaseActive, calls = 0;
+    const run = createHelperQueue((_cli, _args, _env, _timeout, _bin, { onIdle }) => {
+      calls++;
+      if (calls === 1) { releaseActive = onIdle; return Promise.reject(new Error("unknown")); }
+      onIdle();
+      return Promise.resolve({ success: true });
+    });
+    await run("sample", [], {}, 10, "synthetic").catch(() => {});
+    const pending = run("sample", ["write"], {}, 10, "synthetic");
+    vi.setSystemTime(Date.now() + 20); // Advance the clock without running timers.
+    releaseActive();
+    await expect(pending).rejects.toThrow("this command was not started");
+    expect(calls).toBe(1);
+  } finally { vi.useRealTimers(); }
+});
 
 it("bounds queued callers, skips expired writes and resumes after the active helper stops", async () => {
   let releaseActive, calls = 0;

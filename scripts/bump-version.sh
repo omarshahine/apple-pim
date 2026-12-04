@@ -86,7 +86,7 @@ BUMP_FILES=(
   openclaw/package.json
   openclaw/openclaw.plugin.json
 )
-BUMP_BACKUP="$(mktemp -d)"
+BUMP_BACKUP="$(mktemp -d "${TMPDIR:-/tmp}/apple-pim-bump.XXXXXX")"
 BUNDLE_EXISTED=false
 if [[ -f mcp-server/dist/server.js ]]; then
   BUNDLE_EXISTED=true
@@ -112,12 +112,21 @@ bump_rollback() {
     echo "error: bump failed; version files rolled back (nothing was changed)." >&2
   fi
   if ! command -v trash >/dev/null 2>&1 || ! trash "$BUMP_BACKUP" >/dev/null 2>&1; then
-    local recovery
-    recovery="$(git rev-parse --git-path apple-pim-version-recovery)"
-    if mkdir -p "$recovery" && mv "$BUMP_BACKUP" "$recovery/"; then
-      echo "note: retained version-bump recovery files in the checkout git directory" >&2
+    if [[ "$status" -eq 0 ]] && node -e '
+const fs = require("node:fs"), path = require("node:path");
+const dir = path.resolve(process.argv[1]);
+if (!path.basename(dir).startsWith("apple-pim-bump.") || fs.lstatSync(dir).isSymbolicLink()) process.exit(1);
+fs.rmSync(dir, { recursive: true });
+' "$BUMP_BACKUP"; then
+      : # A verified successful bump needs no retained recovery snapshot.
     else
-      echo "warning: unable to move version-bump recovery files; original backup retained" >&2
+      local recovery
+      recovery="$(git rev-parse --git-path apple-pim-version-recovery)"
+      if mkdir -p "$recovery" && mv "$BUMP_BACKUP" "$recovery/"; then
+        echo "note: retained version-bump recovery files in the checkout git directory" >&2
+      else
+        echo "warning: unable to move version-bump recovery files; original backup retained" >&2
+      fi
     fi
   fi
   rmdir "$BUMP_LOCK" || status=1

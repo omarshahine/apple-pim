@@ -24,6 +24,7 @@ for (const [tool, handler, args] of [
   ["mail", handleMail, { action: "send", to: [], subject: "Sample", body: "Sample" }],
   ["mail", handleMail, { action: "move", id: "sample" }],
   ["mail", handleMail, { action: "update", id: "sample" }],
+  ["mail", handleMail, { action: "batch_update", ids: ["sample"] }],
 ]) {
   for (const dryRun of [true, false]) {
     it(`${tool} ${args.action} validates inputs (dryRun=${dryRun})`, async () => {
@@ -37,6 +38,10 @@ for (const dryRun of [true, false]) {
   it(`accepts an explicit false mail flag (dryRun=${dryRun})`, async () => {
     const cli = vi.fn().mockResolvedValue({ success: true });
     await expect(withAgentDX("mail", handleMail)({ action: "update", id: "sample", read: false, dryRun }, cli)).resolves.toBeDefined();
+  });
+  it(`accepts an explicit false flag for batch mail updates (dryRun=${dryRun})`, async () => {
+    const cli = vi.fn().mockResolvedValue({ success: true });
+    await expect(withAgentDX("mail", handleMail)({ action: "batch_update", ids: ["sample"], flagged: false, dryRun }, cli)).resolves.toBeDefined();
   });
 }
 for (const action of ["items", "search"]) {

@@ -49445,11 +49445,20 @@ function spawnProcess(cmd, args, opts) {
 function createHelperQueue(launch) {
   const pending = /* @__PURE__ */ new Set();
   let active = false;
+  function expire(entry) {
+    pending.delete(entry);
+    entry.fail(new Error("Helper queue timed out; this command was not started. An earlier operation may still be running. Resolve any permission dialog or inspect scripts/doctor.sh before another write."));
+  }
   function drain() {
     if (active || pending.size === 0) return;
     const entry = pending.values().next().value;
     pending.delete(entry);
     clearTimeout(entry.timer);
+    if (Date.now() >= entry.deadline) {
+      expire(entry);
+      queueMicrotask(drain);
+      return;
+    }
     active = true;
     let released = false;
     const release = () => {
@@ -49466,15 +49475,12 @@ function createHelperQueue(launch) {
     }
   }
   return (cli, args, env, timeoutMs, binDir) => {
-    const entry = { parameters: [cli, args, env, timeoutMs, binDir] };
+    const entry = { parameters: [cli, args, env, timeoutMs, binDir], deadline: Date.now() + timeoutMs };
     const result = new Promise((resolve2, reject) => {
       entry.complete = resolve2;
       entry.fail = reject;
     });
-    entry.timer = setTimeout(() => {
-      pending.delete(entry);
-      entry.fail(new Error("Helper queue timed out; this command was not started. An earlier operation may still be running. Resolve any permission dialog or inspect scripts/doctor.sh before another write."));
-    }, timeoutMs);
+    entry.timer = setTimeout(() => expire(entry), timeoutMs);
     pending.add(entry);
     drain();
     return result;
@@ -49670,6 +49676,7 @@ async function awaitDispatcherExit(scratch, outFile, errFile, isCancelled = () =
   pollMs = DISPATCHER_POLL_MS,
   appearGraceMs = DISPATCHER_APPEAR_GRACE_MS,
   recoverStale = false,
+  launcherPid,
   getChildren = (pid) => runQuick("/usr/bin/pgrep", ["-P", String(pid)]),
   isAlive = (pid) => {
     try {
@@ -49692,8 +49699,9 @@ async function awaitDispatcherExit(scratch, outFile, errFile, isCancelled = () =
       await new Promise((r) => setTimeout(r, pollMs));
       continue;
     }
+    const dispatcherPids = pids(out).filter((pid) => pid !== launcherPid);
     if (recoverStale) {
-      const pending = [...pids(out), ...descendants];
+      const pending = [...dispatcherPids, ...descendants];
       const visited = /* @__PURE__ */ new Set();
       let inventoryValid = true;
       while (pending.length) {
@@ -49717,12 +49725,12 @@ async function awaitDispatcherExit(scratch, outFile, errFile, isCancelled = () =
       await reap();
     }
     for (const pid of descendants) if (!isAlive(pid)) descendants.delete(pid);
-    const resident = out.trim() !== "" || descendants.size > 0;
+    const resident = dispatcherPids.length > 0 || descendants.size > 0;
     if (resident) {
       seen = true;
-    } else if (seen || fileHasContent(outFile) || fileHasContent(errFile)) {
+    } else if (seen || !recoverStale && (fileHasContent(outFile) || fileHasContent(errFile))) {
       return;
-    } else if (Date.now() - start >= appearGraceMs) {
+    } else if (!recoverStale && Date.now() - start >= appearGraceMs) {
       return;
     }
     await new Promise((r) => setTimeout(r, pollMs));
@@ -49776,10 +49784,10 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
       proc.kill("SIGTERM");
       reject(
         new Error(
-          `Helper timed out after ${timeoutMs}ms. The operation outcome is unknown; inspect the target before another write.`
+          `Helper timed out after ${timeoutMs}ms. The operation outcome is unknown (indeterminate); inspect the target before another write.`
         )
       );
-      await awaitDispatcherExit(scratch, outFile, errFile, () => false, { recoverStale: true });
+      await awaitDispatcherExit(scratch, outFile, errFile, () => false, { recoverStale: true, launcherPid: proc.pid });
       cleanup();
     }, timeoutMs);
     proc.stderr.on("data", (data) => {
@@ -50724,7 +50732,7 @@ function validateMutation(tool, args) {
     if (!Array.isArray(args[key]) || !args[key].length) throw new Error(`${key} array is required and cannot be empty`);
   };
   if (["update", "delete", "complete", "set_flag", "move_subtask", "set_section", "set_tags", "move", "reply", "save_attachment"].includes(args.action)) required2("id");
-  if (tool === "mail" && args.action === "update" && !["read", "flagged", "junk"].some((key) => args[key] !== void 0)) {
+  if (tool === "mail" && ["update", "batch_update"].includes(args.action) && !["read", "flagged", "junk"].some((key) => args[key] !== void 0)) {
     throw new Error("No updates specified: pass read, flagged or junk");
   }
   if (args.action === "create") {
