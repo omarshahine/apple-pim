@@ -16,7 +16,7 @@ it("advertises nonnegative integer reminder day bounds", () => {
 for (const [tool, handler, args] of [
   ["calendar", handleCalendar, { action: "create", title: "Sample" }],
   ["calendar", handleCalendar, { action: "delete" }],
-  ["calendar", handleCalendar, { action: "batch_create", events: [{}] }],
+  ["calendar", handleCalendar, { action: "batch_create", events: [] }],
   ["reminder", handleReminder, { action: "create" }],
   ["reminder", handleReminder, { action: "move_subtask", id: "sample" }],
   ["reminder", handleReminder, { action: "batch_complete", ids: [] }],
@@ -34,6 +34,14 @@ for (const [tool, handler, args] of [
     });
   }
 }
+
+it("preserves indexed partial failures for a mixed calendar batch", async () => {
+  const events = [{ title: "Synthetic valid", start: "2030-06-10" }, { title: "Synthetic invalid", start: "" }];
+  const result = { success: false, created: [{ title: "Synthetic valid" }], createdCount: 1, errors: [{ index: 1, error: "Invalid start date" }], errorCount: 1 };
+  const cli = vi.fn().mockResolvedValue(result);
+  await expect(withAgentDX("calendar", handleCalendar)({ action: "batch_create", events }, cli)).resolves.toEqual(result);
+  expect(cli).toHaveBeenCalledWith("calendar-cli", ["batch-create", "--json", JSON.stringify(events)]);
+});
 for (const dryRun of [true, false]) {
   it(`accepts an explicit false mail flag (dryRun=${dryRun})`, async () => {
     const cli = vi.fn().mockResolvedValue({ success: true });

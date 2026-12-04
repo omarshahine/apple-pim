@@ -32,6 +32,7 @@ jobs:
           filters: |
             node:
               - 'helper/launcher.c'
+              - 'helper/pim-helper'
               - 'lib/**'
               - 'mcp-server/**'
               - 'package.json'

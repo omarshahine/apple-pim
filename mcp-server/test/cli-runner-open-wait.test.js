@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { spawn } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { awaitDispatcherExit, isOpenWaitFailure, launchHelper } from "../../lib/cli-runner.js";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { isOpenWaitFailure, launchHelper } from "../../lib/cli-runner.js";
+import { waitForHelperCompletion } from "../../lib/helper-completion.js";
 
 // `open -W` sometimes exits 1 with "Unable to block on applications (initial call to
 // kevent() failed: No such process)" while the helper runs to completion. The runner used
@@ -34,122 +35,7 @@ describe("isOpenWaitFailure", () => {
   });
 });
 
-describe("awaitDispatcherExit (injected pgrep)", () => {
-  const dirs = [];
-  afterEach(() => {
-    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
-  });
-  const scratchDir = () => {
-    const d = mkdtempSync(join(tmpdir(), "pim-open-wait-"));
-    dirs.push(d);
-    return d;
-  };
-
-  for (const partialOutput of [false, true]) {
-    it(`holds recovery past the appearance grace until a delayed dispatcher exits (partial output=${partialOutput})`, async () => {
-      const scratch = scratchDir();
-      const out = join(scratch, "out");
-      if (partialOutput) writeFileSync(out, "partial");
-      let polls = 0;
-      await awaitDispatcherExit(scratch, out, join(scratch, "err"), () => false, {
-        recoverStale: true, launcherPid: 999, appearGraceMs: 0, pollMs: 1,
-        pgrep: async () => ({ code: ++polls === 1 || polls === 4 ? 0 : 1, out: polls === 1 ? "999\n" : polls === 4 ? "101\n" : "" }),
-        getChildren: async () => ({ code: 1, out: "" }),
-        reap: async () => {},
-      });
-      expect(polls).toBe(5);
-    });
-  }
-
-  it("runs stale recovery while waiting and retains the slot for surviving children", async () => {
-    const scratch = scratchDir();
-    let polls = 0, recoveries = 0;
-    await awaitDispatcherExit(scratch, join(scratch, "out"), join(scratch, "err"), () => false, {
-      pgrep: async () => ({ code: ++polls === 1 ? 0 : 1, out: polls === 1 ? "101\n" : "" }),
-      recoverStale: true,
-      getChildren: async (pid) => ({ code: pid === 101 ? 0 : 1, out: pid === 101 ? "102\n" : "" }),
-      isAlive: (pid) => pid === 102 && polls < 4,
-      reap: async () => { recoveries++; },
-      pollMs: 1,
-    });
-    expect(recoveries).toBeGreaterThan(0);
-    expect(polls).toBe(4);
-  });
-
-  it("waits while the dispatcher is resident, then returns once it exits", async () => {
-    const scratch = scratchDir();
-    let calls = 0;
-    const pgrep = async () => ({ out: ++calls <= 3 ? "123\n" : "" });
-    await awaitDispatcherExit(scratch, join(scratch, "out"), join(scratch, "err"), () => false, {
-      pgrep,
-      pollMs: 1,
-      appearGraceMs: 10_000,
-    });
-    expect(calls).toBe(4);
-  });
-
-  it("returns immediately when output exists and no dispatcher is resident", async () => {
-    const scratch = scratchDir();
-    writeFileSync(join(scratch, "out"), '{"authorization":"authorized"}');
-    let calls = 0;
-    const pgrep = async () => (calls++, { out: "" });
-    await awaitDispatcherExit(scratch, join(scratch, "out"), join(scratch, "err"), () => false, {
-      pgrep,
-      pollMs: 1,
-      appearGraceMs: 10_000,
-    });
-    expect(calls).toBe(1);
-  });
-
-  it("gives up after the appear grace when nothing ever launched", async () => {
-    const scratch = scratchDir();
-    const start = Date.now();
-    await awaitDispatcherExit(scratch, join(scratch, "out"), join(scratch, "err"), () => false, {
-      pgrep: async () => ({ out: "" }),
-      pollMs: 5,
-      appearGraceMs: 50,
-    });
-    expect(Date.now() - start).toBeGreaterThanOrEqual(50);
-  });
-
-  it("stops when cancelled", async () => {
-    const scratch = scratchDir();
-    let calls = 0;
-    await awaitDispatcherExit(scratch, join(scratch, "out"), join(scratch, "err"), () => calls >= 2, {
-      pgrep: async () => (calls++, { out: "1\n" }),
-      pollMs: 1,
-    });
-    expect(calls).toBe(2);
-  });
-});
-
 const onMac = process.platform === "darwin" ? describe : describe.skip;
-
-onMac("awaitDispatcherExit against a real pgrep", () => {
-  it("tracks a process whose argv carries the scratch path", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "pim-open-wait-"));
-    try {
-      const outFile = join(scratch, "out");
-      // Same shape as the dispatcher: argv includes <out>, and it writes output partway
-      // through, then keeps running. Returning on "out has content" would be too early.
-      const child = spawn(
-        "/bin/zsh",
-        ["-c", 'print -n partial > "$1"; sleep 0.6; print -n " done" >> "$1"', "pim", outFile],
-        { stdio: "ignore" },
-      );
-      const exited = new Promise((r) => child.on("exit", r));
-      await new Promise((r) => setTimeout(r, 100));
-      await awaitDispatcherExit(scratch, outFile, join(scratch, "err"), () => false, {
-        pollMs: 50,
-      });
-      // The wait must outlast the partial write and return only after the final one.
-      expect(readFileSync(outFile, "utf8")).toBe("partial done");
-      await exited;
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  });
-});
 
 // End to end through launchHelper with a stand-in for /usr/bin/open. The fake parses the
 // real `-W -a <app> --args <cli> <out> <err> ...` argv, starts a detached dispatcher whose
@@ -172,14 +58,19 @@ onMac("launchHelper when open -W cannot wait", () => {
   function setup() {
     dir = mkdtempSync(join(tmpdir(), "pim-fake-open-"));
     fakeOpen = join(dir, "open");
+    writeFileSync(join(dir, "contacts-cli"), '#!/bin/zsh\nsleep "${FAKE_DELAY:-0.4}"\nprint -rn -- "$FAKE_PAYLOAD"\nexit "${FAKE_CLI_RC:-0}"\n', { mode: 0o755 });
     writeFileSync(
       fakeOpen,
       [
         "#!/bin/zsh",
         "while [[ $1 != --args ]]; do shift; done; shift",
         'out="$2"; err="$3"',
-        "/bin/zsh -c 'sleep 0.4; print -rn -- \"$FAKE_PAYLOAD\" > \"$1\"' dispatcher \"$out\" </dev/null >/dev/null 2>&1 &!",
+        'if [[ -n ${FAKE_OUT_LOCATION:-} ]]; then print -r -- "$out" > "$FAKE_OUT_LOCATION"; fi',
+        'if [[ "$FAKE_OPEN_ERR" != LSOpen* ]]; then',
+        "/bin/zsh -c 'sleep \"${FAKE_LAUNCH_DELAY:-0}\"; /bin/zsh -f \"$FAKE_DISPATCHER\" \"$@\"' dispatcher \"$@\" </dev/null >/dev/null 2>&1 &!",
+        'fi',
         'print -r -- "$FAKE_OPEN_ERR" >&2',
+        'sleep "${FAKE_OPEN_HOLD:-0}"',
         'exit "$FAKE_OPEN_RC"',
         "",
       ].join("\n"),
@@ -188,7 +79,7 @@ onMac("launchHelper when open -W cannot wait", () => {
   }
 
   const run = (env) =>
-    launchHelper("contacts-cli", ["auth-status"], { PATH: "/usr/bin:/bin", ...env }, 10_000, dir, {
+    launchHelper("contacts-cli", ["auth-status"], { PATH: "/usr/bin:/bin", FAKE_DISPATCHER: fileURLToPath(new URL("../../helper/pim-helper", import.meta.url)), ...env }, 10_000, dir, {
       openBin: fakeOpen,
     });
 
@@ -228,12 +119,48 @@ onMac("launchHelper when open -W cannot wait", () => {
     let idle = false;
     const stopped = new Promise((resolve) => { release = () => { idle = true; resolve(); }; });
     await expect(launchHelper("contacts-cli", ["update"], {
-      PATH: "/usr/bin:/bin", FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT,
+      PATH: "/usr/bin:/bin", FAKE_DISPATCHER: fileURLToPath(new URL("../../helper/pim-helper", import.meta.url)), FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT,
       FAKE_PAYLOAD: "{}",
     }, 100, dir, { openBin: fakeOpen, onIdle: release })).rejects.toThrow("outcome is unknown");
     expect(idle).toBe(false);
     await stopped;
     expect(Date.now() - start).toBeGreaterThanOrEqual(400);
+  });
+
+  it("recovers when the dispatcher already exited during the timeout handoff", async () => {
+    setup();
+    let release;
+    const idle = new Promise((resolve) => { release = resolve; });
+    await expect(launchHelper("contacts-cli", ["update"], {
+      PATH: "/usr/bin:/bin", FAKE_DISPATCHER: fileURLToPath(new URL("../../helper/pim-helper", import.meta.url)),
+      FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT, FAKE_DELAY: "0", FAKE_OPEN_HOLD: "1", FAKE_PAYLOAD: "{}",
+    }, 200, dir, { openBin: fakeOpen, onIdle: release, recoveryTimeoutMs: 1000 })).rejects.toThrow("indeterminate");
+    expect(await idle).toBeUndefined();
+  });
+
+  it("retains late-writer output at the hard bound and resumes only after completion", async () => {
+    setup();
+    const location = join(dir, "output-location");
+    let release;
+    const idle = new Promise((resolve) => { release = resolve; });
+    await expect(launchHelper("contacts-cli", ["update"], {
+      PATH: "/usr/bin:/bin", FAKE_DISPATCHER: fileURLToPath(new URL("../../helper/pim-helper", import.meta.url)),
+      FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT, FAKE_PAYLOAD: "{}",
+      FAKE_LAUNCH_DELAY: "0.6", FAKE_DELAY: "0.2", FAKE_OUT_LOCATION: location,
+    }, 200, dir, { openBin: fakeOpen, onIdle: release, recoveryTimeoutMs: 20 })).rejects.toThrow("indeterminate");
+    const state = await idle;
+    const out = readFileSync(location, "utf8").trim();
+    expect(state.error.message).toContain("indeterminate");
+    expect(state.ready()).toBe(false);
+    expect(existsSync(dirname(out))).toBe(true);
+    expect(await waitForHelperCompletion(`${out}.done`, 2000)).toBe(0);
+    expect(state.ready()).toBe(true);
+    expect(existsSync(dirname(out))).toBe(false);
+  });
+
+  it("uses the helper exit code even when output looks successful", async () => {
+    setup();
+    await expect(run({ FAKE_OPEN_RC: "1", FAKE_OPEN_ERR: KEVENT, FAKE_PAYLOAD: "{}", FAKE_CLI_RC: "7" })).rejects.toThrow("code 7");
   });
 
   it("still fails a real launch error", async () => {

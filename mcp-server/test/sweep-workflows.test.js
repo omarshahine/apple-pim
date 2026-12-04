@@ -189,4 +189,5 @@ it("runs portable workflow checks on Linux and gates launcher checks on macOS so
   expect(commands.indexOf("npm install")).toBeLessThan(commands.indexOf("npm install --prefix mcp-server"));
   const filter = load(jobs.changes.steps.find((step) => step.id === "filter").with.filters);
   expect(filter.node).toContain("helper/launcher.c");
+  expect(filter.node).toContain("helper/pim-helper");
 });

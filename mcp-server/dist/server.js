@@ -49429,7 +49429,7 @@ import {
   existsSync,
   lstatSync,
   mkdtempSync,
-  readFileSync,
+  readFileSync as readFileSync2,
   readlinkSync,
   rmSync
 } from "fs";
@@ -49445,6 +49445,7 @@ function spawnProcess(cmd, args, opts) {
 function createHelperQueue(launch) {
   const pending = /* @__PURE__ */ new Set();
   let active = false;
+  let blocked;
   function expire(entry) {
     pending.delete(entry);
     entry.fail(new Error("Helper queue timed out; this command was not started. An earlier operation may still be running. Resolve any permission dialog or inspect scripts/doctor.sh before another write."));
@@ -49459,11 +49460,18 @@ function createHelperQueue(launch) {
       queueMicrotask(drain);
       return;
     }
+    if (blocked && !blocked.ready()) {
+      entry.fail(blocked.error);
+      queueMicrotask(drain);
+      return;
+    }
+    blocked = void 0;
     active = true;
     let released = false;
-    const release = () => {
+    const release = (indeterminate) => {
       if (released) return;
       released = true;
+      blocked = indeterminate;
       active = false;
       queueMicrotask(drain);
     };
@@ -49485,6 +49493,30 @@ function createHelperQueue(launch) {
     drain();
     return result;
   };
+}
+
+// ../lib/helper-completion.js
+import { readFileSync } from "node:fs";
+function readHelperCompletion(path2) {
+  try {
+    const text = readFileSync(path2, "utf8").trim();
+    if (!/^\d{1,3}$/.test(text)) return null;
+    const code = Number(text);
+    return code <= 255 ? code : null;
+  } catch {
+    return null;
+  }
+}
+async function waitForHelperCompletion(path2, timeoutMs, isCancelled = () => false, pollMs = 50) {
+  const deadline = Date.now() + timeoutMs;
+  while (!isCancelled()) {
+    const code = readHelperCompletion(path2);
+    if (code !== null) return code;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await new Promise((resolve2) => setTimeout(resolve2, Math.min(pollMs, remaining)));
+  }
+  return null;
 }
 
 // ../lib/cli-runner.js
@@ -49659,87 +49691,11 @@ function isOpenWaitFailure(openStderr) {
   const lines = openStderr.split("\n").map((l) => l.trim()).filter(Boolean);
   return lines.length > 0 && lines.every((l) => l.includes("Unable to block on application"));
 }
-var DISPATCHER_APPEAR_GRACE_MS = 5e3;
-var DISPATCHER_POLL_MS = 250;
-function escapeRegex2(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-function fileHasContent(path2) {
-  try {
-    return readFileSync(path2).length > 0;
-  } catch {
-    return false;
-  }
-}
-async function awaitDispatcherExit(scratch, outFile, errFile, isCancelled = () => false, {
-  pgrep = (pattern) => runQuick("/usr/bin/pgrep", ["-f", pattern]),
-  pollMs = DISPATCHER_POLL_MS,
-  appearGraceMs = DISPATCHER_APPEAR_GRACE_MS,
-  recoverStale = false,
-  launcherPid,
-  getChildren = (pid) => runQuick("/usr/bin/pgrep", ["-P", String(pid)]),
-  isAlive = (pid) => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (error3) {
-      return error3.code !== "ESRCH";
-    }
-  },
-  reap = reapStaleHelpers
-} = {}) {
-  const pattern = escapeRegex2(scratch);
-  const start = Date.now();
-  let seen = false;
-  const descendants = /* @__PURE__ */ new Set();
-  const pids = (out) => out.split(/\s+/).map(Number).filter((pid) => Number.isInteger(pid) && pid > 0);
-  while (!isCancelled()) {
-    const { code, out } = await pgrep(pattern);
-    if (code !== void 0 && code !== 0 && code !== 1) {
-      await new Promise((r) => setTimeout(r, pollMs));
-      continue;
-    }
-    const dispatcherPids = pids(out).filter((pid) => pid !== launcherPid);
-    if (recoverStale) {
-      const pending = [...dispatcherPids, ...descendants];
-      const visited = /* @__PURE__ */ new Set();
-      let inventoryValid = true;
-      while (pending.length) {
-        const pid = pending.pop();
-        if (visited.has(pid)) continue;
-        visited.add(pid);
-        const children = await getChildren(pid);
-        if (children.code !== 0 && children.code !== 1) {
-          inventoryValid = false;
-          break;
-        }
-        for (const child of pids(children.out)) {
-          descendants.add(child);
-          pending.push(child);
-        }
-      }
-      if (!inventoryValid) {
-        await new Promise((r) => setTimeout(r, pollMs));
-        continue;
-      }
-      await reap();
-    }
-    for (const pid of descendants) if (!isAlive(pid)) descendants.delete(pid);
-    const resident = dispatcherPids.length > 0 || descendants.size > 0;
-    if (resident) {
-      seen = true;
-    } else if (seen || !recoverStale && (fileHasContent(outFile) || fileHasContent(errFile))) {
-      return;
-    } else if (!recoverStale && Date.now() - start >= appearGraceMs) {
-      return;
-    }
-    await new Promise((r) => setTimeout(r, pollMs));
-  }
-}
+var HELPER_RECOVERY_TIMEOUT_MS = 3e4;
 var runViaHelper = createHelperQueue(launchHelper);
 var helperReadsStore = /* @__PURE__ */ new Map();
 async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr/bin/open", onIdle = () => {
-} } = {}) {
+}, recoveryTimeoutMs = HELPER_RECOVERY_TIMEOUT_MS } = {}) {
   let scratch;
   try {
     await reapStaleHelpers();
@@ -49751,11 +49707,15 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
   return new Promise((resolve2, reject) => {
     const outFile = join(scratch, "out");
     const errFile = join(scratch, "err");
-    const cleanup = () => {
+    const doneFile = `${outFile}.done`;
+    const cleanupScratch = () => {
       try {
         rmSync(scratch, { recursive: true, force: true });
       } catch {
       }
+    };
+    const cleanup = () => {
+      cleanupScratch();
       onIdle();
     };
     const openArgs = [
@@ -49787,8 +49747,19 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
           `Helper timed out after ${timeoutMs}ms. The operation outcome is unknown (indeterminate); inspect the target before another write.`
         )
       );
-      await awaitDispatcherExit(scratch, outFile, errFile, () => false, { recoverStale: true, launcherPid: proc.pid });
-      cleanup();
+      const completion = await waitForHelperCompletion(doneFile, recoveryTimeoutMs);
+      if (completion !== null) {
+        cleanup();
+      } else {
+        onIdle({
+          error: new Error("Helper completion is indeterminate; this command was not started. Inspect the earlier operation before another write."),
+          ready: () => {
+            if (readHelperCompletion(doneFile) === null) return false;
+            cleanupScratch();
+            return true;
+          }
+        });
+      }
     }, timeoutMs);
     proc.stderr.on("data", (data) => {
       openStderr += data.toString();
@@ -49796,25 +49767,27 @@ async function launchHelper(cli, args, env, timeoutMs, binDir, { openBin = "/usr
     proc.on("close", async (code) => {
       if (killed) return;
       const openCouldNotWait = isOpenWaitFailure(openStderr);
+      let completionCode = readHelperCompletion(doneFile);
       if (openCouldNotWait) {
-        await awaitDispatcherExit(scratch, outFile, errFile, () => killed);
-        if (killed) return;
+        completionCode = await waitForHelperCompletion(doneFile, timeoutMs, () => killed);
+        if (killed || completionCode === null) return;
       }
       clearTimeout(timer);
       let stdout = "";
       let stderr = "";
       try {
-        stdout = readFileSync(outFile, "utf8");
+        stdout = readFileSync2(outFile, "utf8");
       } catch {
       }
       try {
-        stderr = readFileSync(errFile, "utf8");
+        stderr = readFileSync2(errFile, "utf8");
       } catch {
       }
       cleanup();
-      const isFailure = openCouldNotWait ? stdout === "" : code !== 0 || stdout === "" && stderr !== "";
+      const helperCode = completionCode ?? code;
+      const isFailure = helperCode !== 0 || stdout === "" && stderr !== "" || openCouldNotWait && stdout === "";
       if (isFailure) {
-        let msg = stderr || openStderr || `Helper exited with code ${code}`;
+        let msg = stderr || (openCouldNotWait ? "" : openStderr) || `Helper exited with code ${helperCode}`;
         if (msg.includes("-1712")) {
           msg = "Apple PIM Helper did not respond (Launch Services error -1712). A previous helper instance is likely stuck \u2014 usually on an unanswered permission dialog. It has been scheduled for cleanup; retry this call. If it persists, run scripts/doctor.sh.";
         }
@@ -50040,7 +50013,7 @@ var agentDXProperties = {
   },
   dryRun: {
     type: "boolean",
-    description: "If true, validate required action inputs and return a preview without CLI calls. Permissions, target existence, date parsing, attachment policy and other live-state checks run only during execution. Only applies to mutations."
+    description: "If true, validate required action inputs and return a preview without CLI calls. Batches validate the envelope only; the CLI handles indexed per-row failures during execution. Permissions, target existence, date parsing, attachment policy and other live-state checks run only during execution. Only applies to mutations."
   }
 };
 var tools = [
@@ -50742,10 +50715,6 @@ function validateMutation(tool, args) {
   if (args.action === "batch_create") {
     const key = tool === "calendar" ? "events" : "reminders";
     array2(key);
-    for (const item of args[key]) {
-      if (!item || typeof item !== "object") throw new Error(`${key} must contain objects`);
-      validateMutation(tool, { ...item, action: "create" });
-    }
   }
   if (["batch_complete", "batch_delete", "batch_update"].includes(args.action)) {
     array2("ids");
@@ -63949,7 +63918,7 @@ async function formatMailGetResult(result, format) {
 }
 
 // ../lib/safe-attachments.js
-import { existsSync as existsSync2, readFileSync as readFileSync2, realpathSync, statSync } from "node:fs";
+import { existsSync as existsSync2, readFileSync as readFileSync3, realpathSync, statSync } from "node:fs";
 import { homedir as homedir2, tmpdir as tmpdir2 } from "node:os";
 import { basename, dirname, join as join2, resolve, sep } from "node:path";
 function configPath() {
@@ -64001,7 +63970,7 @@ function loadPolicy() {
   if (!existsSync2(configPath())) return { enabled: false };
   let raw;
   try {
-    raw = readFileSync2(configPath(), "utf8");
+    raw = readFileSync3(configPath(), "utf8");
   } catch (err) {
     throw new Error(`Cannot read mail attachments policy at ${configPath()}: ${err.message}`);
   }

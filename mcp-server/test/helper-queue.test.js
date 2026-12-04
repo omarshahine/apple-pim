@@ -2,6 +2,21 @@ import { it, expect, vi } from "vitest";
 import { createHelperQueue } from "../../lib/helper-queue.js";
 import { execFileSync } from "node:child_process";
 
+it("fails promptly while completion is indeterminate and resumes only after its marker", async () => {
+  let release, ready = false, calls = 0;
+  const run = createHelperQueue((_cli, _args, _env, _timeout, _bin, { onIdle }) => {
+    if (++calls === 1) { release = onIdle; return Promise.reject(new Error("unknown")); }
+    onIdle();
+    return Promise.resolve({ success: true });
+  });
+  await run("sample", [], {}, 100, "synthetic").catch(() => {});
+  release({ error: new Error("indeterminate; this command was not started"), ready: () => ready });
+  await expect(run("sample", [], {}, 100, "synthetic")).rejects.toThrow("indeterminate");
+  expect(calls).toBe(1);
+  ready = true;
+  await expect(run("sample", [], {}, 100, "synthetic")).resolves.toEqual({ success: true });
+});
+
 it("rejects an expired entry at dequeue before an overdue timer can run", async () => {
   vi.useFakeTimers();
   try {
