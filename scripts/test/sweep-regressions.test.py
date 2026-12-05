@@ -34,6 +34,19 @@ class SweepTests(unittest.TestCase):
             target.chmod(0o755)
         return target
 
+    def test_dependency_install_preserves_shipped_mcp_bundle(self):
+        scripts = json.loads((ROOT / "mcp-server/package.json").read_text())["scripts"]
+        self.fixture("package.json", json.dumps({"name": "synthetic-mcp", "version": "1.0.0", "private": True, "scripts": scripts}))
+        bundle = self.fixture("dist/server.js", "shipped bundle")
+        self.fixture("build.mjs", "import { writeFileSync } from \"node:fs\"; writeFileSync(\"dist/server.js\", \"rebuilt bundle\");")
+        env = {**os.environ, "npm_config_cache": str(self.root / "cache")}
+        install = subprocess.run(["npm", "install", "--offline", "--package-lock=false", "--no-audit", "--no-fund"], cwd=self.root, env=env, capture_output=True, timeout=30)
+        self.assertEqual(install.returncode, 0, install.stderr)
+        self.assertEqual(bundle.read_text(), "shipped bundle")
+        build = subprocess.run(["npm", "run", "build"], cwd=self.root, env=env, capture_output=True, timeout=30)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        self.assertEqual(bundle.read_text(), "rebuilt bundle")
+
     def test_verifier_rejects_unknown_and_trailing_options(self):
         for args in [(self.root, "--unknown"), (self.root, "--require-universal", "extra")]:
             result = self.run_script("scripts/verify-signed-clis.sh", *args)
