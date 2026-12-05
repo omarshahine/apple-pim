@@ -49229,7 +49229,7 @@ var package_default = {
     start: "node dist/server.js",
     build: "node build.mjs",
     test: "vitest run",
-    prepublish: "npm run build"
+    prepublishOnly: "npm run build"
   },
   dependencies: {
     "@modelcontextprotocol/sdk": "^1.0.0",
