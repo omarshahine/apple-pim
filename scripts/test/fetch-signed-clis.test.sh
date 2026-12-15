@@ -19,7 +19,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 PASS=0
 FAIL=0
-TMPROOT="$(mktemp -d)"
+TMPROOT="$(mktemp -d)" || { echo "mktemp failed" >&2; exit 1; }
+[[ -n "$TMPROOT" && -d "$TMPROOT" ]] || { echo "invalid temporary directory" >&2; exit 1; }
 cleanup() {
     # Restore write permission first or the cleanup itself fails.
     chmod -R u+w "$TMPROOT" 2>/dev/null

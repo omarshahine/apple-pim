@@ -6,6 +6,10 @@ on:
     paths: ['site/**']
   workflow_dispatch:
 
+concurrency:
+  group: production-site
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -26,12 +30,24 @@ jobs:
         with:
           node-version: 24
 
+      - name: Select the current production revision
+        id: current
+        working-directory: .
+        run: |
+          git fetch --no-tags origin main
+          # A stale rerun can displace a newer pending run in this concurrency
+          # group. Every serialized run therefore publishes current main.
+          git checkout --detach FETCH_HEAD
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Install dependencies
         run: npm install
 
       # astro build -> cf-wrangler build (Build Output) -> cf deploy --prebuilt
       - name: Build and deploy to Workers static assets
-        run: npm run deploy -- --message "${GITHUB_SHA}"
+        env:
+          DEPLOY_REVISION: ${{ steps.current.outputs.revision }}
+        run: npm run deploy -- --message "$DEPLOY_REVISION"
 
       # The omarknows.app zone caches HTML at the edge; drop this host's copy.
       - name: Purge edge cache

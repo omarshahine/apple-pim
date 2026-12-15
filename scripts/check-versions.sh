@@ -27,11 +27,11 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 2
 fi
 
-read -r v_plugin        < <(jq -r '.version'             .claude-plugin/plugin.json)
-read -r v_marketplace   < <(jq -r '.plugins[0].version'  .claude-plugin/marketplace.json)
-read -r v_mcp           < <(jq -r '.version'             mcp-server/package.json)
-read -r v_openclaw_pkg  < <(jq -r '.version'             openclaw/package.json)
-read -r v_openclaw_man  < <(jq -r '.version'             openclaw/openclaw.plugin.json)
+v_plugin=$(jq -r '.version'             .claude-plugin/plugin.json)
+v_marketplace=$(jq -r '.plugins[0].version'  .claude-plugin/marketplace.json)
+v_mcp=$(jq -r '.version'             mcp-server/package.json)
+v_openclaw_pkg=$(jq -r '.version'             openclaw/package.json)
+v_openclaw_man=$(jq -r '.version'             openclaw/openclaw.plugin.json)
 
 # The bundle is a TRACKED shipping artifact, so its absence is a problem in its
 # own right, not a "not built yet" state: a checkout always has it, and deleting
@@ -63,11 +63,7 @@ printf "%-40s %s\n" "openclaw/package.json"             "$v_openclaw_pkg"
 printf "%-40s %s\n" "openclaw/openclaw.plugin.json"     "$v_openclaw_man"
 printf "%-40s %s\n" "mcp-server/dist/server.js (built)" "$v_bundle"
 
-all="$v_plugin $v_marketplace $v_mcp $v_openclaw_pkg $v_openclaw_man"
-all="$all $v_bundle"
-uniq=$(printf '%s\n' $all | sort -u | wc -l | tr -d ' ')
-
-if [ "$uniq" != "1" ]; then
+if [[ "$v_plugin" != "$v_marketplace" || "$v_plugin" != "$v_mcp" || "$v_plugin" != "$v_openclaw_pkg" || "$v_plugin" != "$v_openclaw_man" || "$v_plugin" != "$v_bundle" ]]; then
   echo
   echo "FAIL: version sources disagree." >&2
   echo "Run scripts/bump-version.sh <X.Y.Z> to align them." >&2

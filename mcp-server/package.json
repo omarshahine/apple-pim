@@ -1,6 +1,6 @@
 {
   "name": "apple-pim-mcp",
-  "version": "3.20.0",
+  "version": "3.20.1",
   "private": true,
   "description": "MCP server for Apple PIM, a Personal Information Manager for Calendar, Reminders, Contacts, and Mail",
   "type": "module",
@@ -9,7 +9,7 @@
     "start": "node dist/server.js",
     "build": "node build.mjs",
     "test": "vitest run",
-    "prepublish": "npm run build"
+    "prepublishOnly": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",

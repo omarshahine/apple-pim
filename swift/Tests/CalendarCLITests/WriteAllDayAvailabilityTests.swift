@@ -15,6 +15,14 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
         return event
     }
 
+    /// Verification against the dates a write would resolve: the parsed request, or the event's own end.
+    private func verify(_ event: EKEvent, start: String, end: String? = nil, allDay: Bool? = nil,
+                        availability: AvailabilityChoice? = nil) -> [String: Any] {
+        buildVerification(event: event, requestedStart: start, requestedEnd: end, requestedCalendar: nil,
+                          resolvedStart: parseDate(start)!, resolvedEnd: end.flatMap(parseDate) ?? event.endDate,
+                          requestedAllDay: allDay, requestedAvailability: availability)
+    }
+
     // MARK: - Flags
 
     func testUpdateAllDayIsTriState() throws {
@@ -68,7 +76,7 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
 
     func testTimedVerificationReportsNoAllDayOrAvailabilityFields() {
         let event = unsavedEvent(start: "2026-03-20 14:30")
-        let v = buildVerification(event: event, requestedStart: "2026-03-20 14:30", requestedEnd: nil, requestedCalendar: nil)
+        let v = verify(event, start: "2026-03-20 14:30")
         XCTAssertEqual(v["startMatch"] as? Bool, true)
         XCTAssertEqual(v["allFieldsMatch"] as? Bool, true)
         XCTAssertNil(v["allDayMatch"])
@@ -77,7 +85,7 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
 
     func testTimedVerificationStillComparesTheInstant() {
         let event = unsavedEvent(start: "2026-03-20 15:30")
-        let v = buildVerification(event: event, requestedStart: "2026-03-20 14:30", requestedEnd: nil, requestedCalendar: nil)
+        let v = verify(event, start: "2026-03-20 14:30")
         XCTAssertEqual(v["startMatch"] as? Bool, false)
         XCTAssertEqual(v["allFieldsMatch"] as? Bool, false)
     }
@@ -88,8 +96,7 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
         let requestedEnd = "2026-03-20 15:30"
         XCTAssertNotEqual(event.startDate, parseDate(requestedStart))
         XCTAssertNotEqual(event.endDate, parseDate(requestedEnd))
-        let v = buildVerification(event: event, requestedStart: requestedStart, requestedEnd: requestedEnd,
-                                  requestedCalendar: nil, requestedAllDay: true)
+        let v = verify(event, start: requestedStart, end: requestedEnd, allDay: true)
         XCTAssertEqual(v["startMatch"] as? Bool, true)
         XCTAssertEqual(v["endMatch"] as? Bool, true)
         XCTAssertEqual(v["allDayMatch"] as? Bool, true)
@@ -100,16 +107,14 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
 
     func testAllDayVerificationStillCatchesAWrongDay() {
         let event = unsavedEvent(start: "2026-03-21 14:30", allDay: true)
-        let v = buildVerification(event: event, requestedStart: "2026-03-20 14:30", requestedEnd: nil,
-                                  requestedCalendar: nil, requestedAllDay: true)
+        let v = verify(event, start: "2026-03-20 14:30", allDay: true)
         XCTAssertEqual(v["startMatch"] as? Bool, false)
         XCTAssertEqual(v["allFieldsMatch"] as? Bool, false)
     }
 
     func testAllDayMismatchFoldsIntoAllFieldsMatch() {
         let event = unsavedEvent(start: "2026-03-20 14:30")
-        let v = buildVerification(event: event, requestedStart: "2026-03-20 14:30", requestedEnd: nil,
-                                  requestedCalendar: nil, requestedAllDay: true)
+        let v = verify(event, start: "2026-03-20 14:30", allDay: true)
         XCTAssertEqual(v["allDayMatch"] as? Bool, false)
         XCTAssertEqual(v["allFieldsMatch"] as? Bool, false)
     }
@@ -119,8 +124,7 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
         // calendar that does not support availability produces: verification must show it.
         let event = unsavedEvent(start: "2026-03-20 14:30")
         event.availability = .free
-        let v = buildVerification(event: event, requestedStart: "2026-03-20 14:30", requestedEnd: nil,
-                                  requestedCalendar: nil, requestedAvailability: .free)
+        let v = verify(event, start: "2026-03-20 14:30", availability: .free)
         XCTAssertEqual(v["requestedAvailability"] as? String, "free")
         XCTAssertEqual(v["storedAvailability"] as? String, "notSupported")
         XCTAssertEqual(v["availabilityMatch"] as? Bool, false)
@@ -129,41 +133,10 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
 
     func testZeroLengthVerificationMatches() {
         let event = unsavedEvent(start: "2026-03-20 17:00", minutes: 0)
-        let v = buildVerification(event: event, requestedStart: "2026-03-20 17:00", requestedEnd: "2026-03-20 17:00",
-                                  requestedCalendar: nil)
+        let v = verify(event, start: "2026-03-20 17:00", end: "2026-03-20 17:00")
         XCTAssertEqual(v["startMatch"] as? Bool, true)
         XCTAssertEqual(v["endMatch"] as? Bool, true)
         XCTAssertEqual(v["allFieldsMatch"] as? Bool, true)
-    }
-
-    func testVerificationAcceptsAnISOFormattedStart() {
-        for allDay in [false, true] {
-            let event = unsavedEvent(start: "2026-03-20 14:30", allDay: allDay)
-            let v = buildVerification(event: event, requestedStart: ISO8601DateFormatter().string(from: event.startDate),
-                                      requestedEnd: nil, requestedCalendar: nil, requestedAvailability: .busy)
-            XCTAssertEqual(v["startMatch"] as? Bool, true, "allDay=\(allDay)")
-            XCTAssertEqual(v["endMatch"] as? Bool, true, "allDay=\(allDay)")
-            XCTAssertEqual(v["availabilityMatch"] as? Bool, false, "allDay=\(allDay)")
-        }
-    }
-
-    func testRequestedCalendarMatchesByIdentifierOrTitle() {
-        // The resolver accepts a calendar's identifier as well as its title.
-        let store = EKEventStore()
-        let calendar = EKCalendar(for: .event, eventStore: store)
-        calendar.title = "Work"
-        let event = EKEvent(eventStore: store)
-        event.startDate = parseDate("2026-03-20 14:30")!
-        event.endDate = event.startDate.addingTimeInterval(3600)
-        event.calendar = calendar
-        for requested in [calendar.calendarIdentifier, "work", "Work"] {
-            let v = buildVerification(event: event, requestedStart: "2026-03-20 14:30", requestedEnd: nil,
-                                      requestedCalendar: requested)
-            XCTAssertEqual(v["calendarMatch"] as? Bool, true, requested)
-        }
-        let other = buildVerification(event: event, requestedStart: "2026-03-20 14:30", requestedEnd: nil,
-                                      requestedCalendar: "Home")
-        XCTAssertEqual(other["calendarMatch"] as? Bool, false)
     }
 
     // MARK: - Update schedule changes
@@ -195,13 +168,5 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
     func testScheduleChangesRefuseAnInvalidDate() {
         let event = unsavedEvent(start: "2026-03-20 14:30")
         XCTAssertThrowsError(try applyScheduleChanges(to: event, allDay: nil, start: "not a date", end: nil))
-    }
-
-    func testDatesMatchByDayOnlyForAllDay() {
-        let morning = parseDate("2026-03-20 08:00")!
-        let evening = parseDate("2026-03-20 20:00")!
-        XCTAssertTrue(datesMatch(stored: morning, requested: evening, allDay: true))
-        XCTAssertFalse(datesMatch(stored: morning, requested: evening, allDay: false))
-        XCTAssertTrue(datesMatch(stored: morning, requested: morning, allDay: false))
     }
 }

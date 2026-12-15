@@ -405,46 +405,39 @@ func participantRoleString(_ role: EKParticipantRole) -> String {
 
 // MARK: - Write Verification
 
-/// All-day verification uses the local date. Timed comparisons allow less than one second for rounding.
-func datesMatch(stored: Date, requested: Date, allDay: Bool) -> Bool {
-    if allDay {
-        return Calendar.current.isDate(stored, inSameDayAs: requested)
-    }
-    return abs(stored.timeIntervalSince(requested)) < 1.0
-}
-
 /// Compare requested inputs with the saved event and report each mismatch.
+/// Dates compare against the resolved values used for the write; all-day events compare by calendar day.
 func buildVerification(
     event: EKEvent,
     requestedStart: String,
     requestedEnd: String?,
     requestedCalendar: String?,
+    resolvedStart: Date,
+    resolvedEnd: Date,
+    targetCalendarID: String? = nil,
     requestedAllDay: Bool? = nil,
     requestedAvailability: AvailabilityChoice? = nil
 ) -> [String: Any] {
     let storedStart = formatDate(event.startDate)
     let storedEnd = formatDate(event.endDate)
 
+    var calendar = Calendar.current
+    if let zone = event.timeZone { calendar.timeZone = zone }
     let startMatch: Bool
-    if let requestedDate = parseDate(requestedStart) {
-        startMatch = datesMatch(stored: event.startDate, requested: requestedDate, allDay: event.isAllDay)
-    } else {
-        startMatch = false
-    }
-
     let endMatch: Bool
-    if let reqEnd = requestedEnd, let requestedDate = parseDate(reqEnd) {
-        endMatch = datesMatch(stored: event.endDate, requested: requestedDate, allDay: event.isAllDay)
+    if event.isAllDay {
+        // EventKit reports the final all-day date at its last second. Compare
+        // calendar-day boundaries rather than the timed one-hour default.
+        startMatch = calendar.startOfDay(for: event.startDate) == calendar.startOfDay(for: resolvedStart)
+        endMatch = calendar.startOfDay(for: event.endDate) == calendar.startOfDay(for: resolvedEnd)
     } else {
-        // No explicit end requested (duration or default used), skip end verification
-        endMatch = true
+        startMatch = abs(event.startDate.timeIntervalSince(resolvedStart)) < 1.0
+        endMatch = abs(event.endDate.timeIntervalSince(resolvedEnd)) < 1.0
     }
 
     let calendarMatch: Bool
-    if let reqCal = requestedCalendar {
-        let storedCal = event.calendar?.title ?? ""
-        calendarMatch = storedCal.lowercased() == reqCal.lowercased()
-            || event.calendar?.calendarIdentifier == reqCal
+    if let targetCalendarID {
+        calendarMatch = event.calendar?.calendarIdentifier == targetCalendarID
     } else {
         calendarMatch = true
     }
@@ -674,7 +667,7 @@ func dayStringToEKDay(_ day: String) -> EKRecurrenceDayOfWeek? {
     }
 }
 
-func parseRecurrenceRule(_ json: String) -> EKRecurrenceRule? {
+func parseRecurrenceRule(_ json: String) throws -> EKRecurrenceRule? {
     guard let data = json.data(using: .utf8),
           let recurrence = try? JSONDecoder().decode(RecurrenceJSON.self, from: data) else {
         return nil
@@ -700,7 +693,10 @@ func parseRecurrenceRule(_ json: String) -> EKRecurrenceRule? {
 
     // Parse end condition
     var recurrenceEnd: EKRecurrenceEnd? = nil
-    if let endDateStr = recurrence.endDate, let endDate = parseDate(endDateStr) {
+    if let endDateStr = recurrence.endDate {
+        guard let endDate = parseDate(endDateStr) else {
+            throw CLIError.invalidInput("Invalid recurrence end date: \(endDateStr)")
+        }
         recurrenceEnd = EKRecurrenceEnd(end: endDate)
     } else if let count = recurrence.occurrenceCount {
         recurrenceEnd = EKRecurrenceEnd(occurrenceCount: count)
@@ -1042,7 +1038,7 @@ struct CreateEvent: AsyncParsableCommand {
         }
 
         // Add recurrence rule if specified
-        if let recurrenceJSON = recurrence, let rule = parseRecurrenceRule(recurrenceJSON) {
+        if let recurrenceJSON = recurrence, let rule = try parseRecurrenceRule(recurrenceJSON) {
             event.addRecurrenceRule(rule)
         }
 
@@ -1051,6 +1047,7 @@ struct CreateEvent: AsyncParsableCommand {
             try addAttendeesToEvent(event, json: attendeesJSON)
         }
 
+        let targetCalendarID = event.calendar.calendarIdentifier
         try eventStore.save(event, span: .thisEvent)
 
         outputJSON([
@@ -1062,6 +1059,9 @@ struct CreateEvent: AsyncParsableCommand {
                 requestedStart: start,
                 requestedEnd: end,
                 requestedCalendar: calendar,
+                resolvedStart: startDate,
+                resolvedEnd: endDate,
+                targetCalendarID: targetCalendarID,
                 requestedAllDay: allDay ? true : nil,
                 requestedAvailability: availability
             )
@@ -1159,7 +1159,7 @@ struct UpdateEvent: AsyncParsableCommand {
                 }
             }
             // Add new recurrence rule
-            if let rule = parseRecurrenceRule(recurrenceJSON) {
+            if let rule = try parseRecurrenceRule(recurrenceJSON) {
                 event.addRecurrenceRule(rule)
             }
         }
@@ -1169,6 +1169,8 @@ struct UpdateEvent: AsyncParsableCommand {
             try addAttendeesToEvent(event, json: attendeesJSON)
         }
 
+        let resolvedStart = event.startDate!
+        let resolvedEnd = event.endDate!
         // Only use futureEvents span when explicitly requested by user
         let span: EKSpan = futureEvents ? .futureEvents : .thisEvent
         try eventStore.save(event, span: span)
@@ -1185,6 +1187,8 @@ struct UpdateEvent: AsyncParsableCommand {
                 requestedStart: start ?? ISO8601DateFormatter().string(from: event.startDate),
                 requestedEnd: end,
                 requestedCalendar: nil,
+                resolvedStart: resolvedStart,
+                resolvedEnd: resolvedEnd,
                 requestedAllDay: allDay,
                 requestedAvailability: availability
             )
@@ -1360,7 +1364,7 @@ struct BatchCreateEvent: AsyncParsableCommand {
                 if let recurrenceInput = eventInput.recurrence {
                     let recurrenceJSON = try JSONEncoder().encode(recurrenceInput)
                     if let recurrenceStr = String(data: recurrenceJSON, encoding: .utf8),
-                       let rule = parseRecurrenceRule(recurrenceStr) {
+                       let rule = try parseRecurrenceRule(recurrenceStr) {
                         event.addRecurrenceRule(rule)
                     }
                 }

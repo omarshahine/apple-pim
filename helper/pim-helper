@@ -25,12 +25,19 @@ OUT="$2"
 ERR="$3"
 shift 3
 
+# No EXIT trap: a killed dispatcher must never claim its writer finished.
+finish() {
+    local exit_code="$1"
+    print -r -- "$exit_code" >"$OUT.done.tmp" && /bin/mv -f "$OUT.done.tmp" "$OUT.done"
+    exit "$exit_code"
+}
+
 case "$CLI" in
     calendar-cli|reminder-cli|contacts-cli|mail-cli) ;;
     *)
         echo "pim-helper: unsupported cli '$CLI'" >"$ERR"
         : >"$OUT"
-        exit 64
+        finish 64
         ;;
 esac
 
@@ -40,7 +47,8 @@ CLI_PATH="$BIN_DIR/$CLI"
 if [[ ! -x "$CLI_PATH" ]]; then
     echo "pim-helper: cli not found or not executable at $CLI_PATH" >"$ERR"
     : >"$OUT"
-    exit 127
+    finish 127
 fi
 
 "$CLI_PATH" "$@" >"$OUT" 2>"$ERR"
+finish $?

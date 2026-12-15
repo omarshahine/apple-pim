@@ -94,7 +94,11 @@ func checkContactsEnabled(config: PIMConfiguration) throws {
 /// Parse a birthday string into DateComponents.
 /// Accepts "YYYY-MM-DD" (with year) or "MM-DD" (without year).
 func parseBirthday(_ string: String) throws -> DateComponents {
-    let parts = string.split(separator: "-").compactMap { Int($0) }
+    let fields = string.split(separator: "-", omittingEmptySubsequences: false)
+    let parts = fields.compactMap { Int($0) }
+    guard parts.count == fields.count else {
+        throw CLIError.invalidInput("Invalid birthday format. Use YYYY-MM-DD or MM-DD.")
+    }
     switch parts.count {
     case 3:
         // YYYY-MM-DD
@@ -279,30 +283,35 @@ func mergeLabeledStrings(
     existing: [CNLabeledValue<NSString>],
     desired: [CNLabeledValue<NSString>]
 ) -> [CNLabeledValue<NSString>] {
-    var pool = existing
-    return desired.map { want in
-        guard let idx = pool.firstIndex(where: {
-            ($0.value as String).caseInsensitiveCompare(want.value as String) == .orderedSame
-        }) else {
-            return want
-        }
-        let found = pool.remove(at: idx)
-        return found.label == want.label ? found : found.settingLabel(want.label)
+    return mergeLabeledValues(existing: existing, desired: desired) {
+        ($0 as String).caseInsensitiveCompare($1 as String) == .orderedSame
     }
 }
 
-/// Phone-number variant of `mergeLabeledStrings` (see rationale there).
+/// Phone numbers retain the existing exact comparison semantics.
 func mergeLabeledPhones(
     existing: [CNLabeledValue<CNPhoneNumber>],
     desired: [CNLabeledValue<CNPhoneNumber>]
 ) -> [CNLabeledValue<CNPhoneNumber>] {
+    return mergeLabeledValues(existing: existing, desired: desired) { $0.stringValue == $1.stringValue }
+}
+
+private func mergeLabeledValues<Value>(
+    existing: [CNLabeledValue<Value>], desired: [CNLabeledValue<Value>],
+    equal: (Value, Value) -> Bool
+) -> [CNLabeledValue<Value>] {
     var pool = existing
-    return desired.map { want in
-        guard let idx = pool.firstIndex(where: { $0.value.stringValue == want.value.stringValue }) else {
-            return want
+    var matches = [Int: CNLabeledValue<Value>]()
+    // Reserve all unchanged entries before a relabel can consume one.
+    for (index, want) in desired.enumerated() {
+        if let found = pool.firstIndex(where: { equal($0.value, want.value) && $0.label == want.label }) {
+            matches[index] = pool.remove(at: found)
         }
-        let found = pool.remove(at: idx)
-        return found.label == want.label ? found : found.settingLabel(want.label)
+    }
+    return desired.enumerated().map { index, want in
+        if let match = matches[index] { return match }
+        guard let found = pool.firstIndex(where: { equal($0.value, want.value) }) else { return want }
+        return pool.remove(at: found).settingLabel(want.label)
     }
 }
 
@@ -535,7 +544,10 @@ func contactToDict(_ contact: CNContact, brief: Bool = false) -> [String: Any] {
                 "city": addr.city,
                 "state": addr.state,
                 "postalCode": addr.postalCode,
-                "country": addr.country
+                "country": addr.country,
+                "isoCountryCode": addr.isoCountryCode,
+                "subLocality": addr.subLocality,
+                "subAdministrativeArea": addr.subAdministrativeArea
             ]
         }
     }
@@ -678,9 +690,10 @@ struct AuthorizedRawContact {
     let accountContainer: CNContainer
 }
 
-func contactAccessMode(config: PIMConfiguration) -> ContactAccessMode {
+func contactAccessMode(config: PIMConfiguration, loadContainers: () throws -> [CNContainer] = allAccountContainers) -> ContactAccessMode {
     guard config.contacts.mode != .all else { return .fullAccess }
-    let allowed = (try? filteredContainers(config: config)) ?? []
+    let accounts = (try? loadContainers()) ?? []
+    let allowed = ItemFilter.filter(items: accounts, config: config.contacts, name: { $0.name }, id: { $0.identifier })
     return .scopedContainers(Set(allowed.map { $0.identifier }))
 }
 

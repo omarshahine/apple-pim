@@ -36,10 +36,11 @@ describe("withAgentDX", () => {
     const availabilityError = "Invalid availability (expected busy, free, tentative, unavailable)";
     for (const action of ["create", "update"]) {
       for (const dryRun of [false, true]) {
-        await expect(wrapped({ action, dryRun, allDay: "false" }, runCLI))
+        const base = { action, dryRun, id: "EVENT-1", title: "T", start: "2030-03-20 09:00" };
+        await expect(wrapped({ ...base, allDay: "false" }, runCLI))
           .rejects.toThrow("allDay must be a boolean");
         for (const availability of ["", "FREE", "maybe", null, false, 1, ["free"]]) {
-          await expect(wrapped({ action, dryRun, availability }, runCLI))
+          await expect(wrapped({ ...base, availability }, runCLI))
             .rejects.toThrow(availabilityError);
         }
       }

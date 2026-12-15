@@ -136,56 +136,37 @@ jobs:
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: tap
 
-      - name: Update formula
+      - name: Checkout formula updater
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          path: source
+
+      - name: Update, commit and push with conflict retry
+        env:
+          NEW_URL: ${{ steps.meta.outputs.asset }}
+          NEW_SHA: ${{ steps.meta.outputs.sha256 }}
+          NEW_VER: ${{ steps.meta.outputs.version }}
         run: |
           cd tap
-          FILE="${FORMULA_PATH}"
-          NEW_URL="${{ steps.meta.outputs.asset }}"
-          NEW_SHA="${{ steps.meta.outputs.sha256 }}"
-          NEW_VER="${{ steps.meta.outputs.version }}"
-
-          # Refuse to move the tap backwards. Draft releases accumulate, and
-          # publishing an old one later is an ordinary mistake -- this event
-          # says "a release was published", not "the newest release". Without
-          # this, doing so downgrades every `brew upgrade` user.
-          CUR_VER=$(sed -n 's|^  url ".*apple-pim-clis-\([0-9][0-9.]*\)-universal.*|\1|p' "$FILE" | head -1)
-          if [ -n "$CUR_VER" ]; then
-            NEWEST=$(printf '%s\n%s\n' "$CUR_VER" "$NEW_VER" | sort -V | tail -1)
-            if [ "$NEWEST" != "$NEW_VER" ]; then
-              echo "::error::refusing to downgrade the tap: formula is at $CUR_VER, this release is $NEW_VER"
-              exit 1
-            fi
-            echo "Formula at $CUR_VER -> $NEW_VER"
-          else
-            echo "Formula has no signed-asset url yet; treating as first switch."
-          fi
-
-          # Replace the asset url and the sha256 that immediately follows it.
-          # Deliberately NOT anchored on GITHUB_REPOSITORY: after the 2026 repo
-          # rename the old anchor no-op'd against the formula's stale url while
-          # the sha256 replace ran anyway, shipping a url/sha mismatch that
-          # broke `brew install` (tap commit 88537d0). Anchored at two-space
-          # indent so it only ever matches the formula-level url.
-          perl -0pi -e "s{^  url \"[^\"]+\"}{  url \"$NEW_URL\"}m" "$FILE"
-          perl -0pi -e "s{^(\s*)sha256 \"[0-9a-f]{64}\"}{\${1}sha256 \"$NEW_SHA\"}m" "$FILE"
-
-          # Fail loudly if either replacement missed — a partial update is
-          # strictly worse than no update.
-          grep -qF "url \"$NEW_URL\"" "$FILE" || { echo "::error::url replacement did not take"; exit 1; }
-          grep -qF "sha256 \"$NEW_SHA\"" "$FILE" || { echo "::error::sha256 replacement did not take"; exit 1; }
-
-          echo "----- updated formula head -----"
-          grep -nE 'url |sha256 ' "$FILE" | head -4
-
-      - name: Commit and push
-        run: |
-          cd tap
-          if git diff --quiet -- "${FORMULA_PATH}"; then
-            echo "Formula already up to date; nothing to commit."
-            exit 0
-          fi
-          git config user.name  "github-actions[bot]"
+          git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "${FORMULA_PATH}"
-          git commit -m "apple-pim-cli: update to v${{ steps.meta.outputs.version }}"
-          git push
+          branch=$(git branch --show-current)
+          for attempt in 1 2 3; do
+            echo "Formula update attempt $attempt"
+            python3 ../source/scripts/update-tap-formula.py "$FORMULA_PATH" "$NEW_URL" "$NEW_SHA" "$NEW_VER"
+            if git diff --quiet -- "$FORMULA_PATH"; then
+              echo "Formula already current or newer."
+              exit 0
+            fi
+            git add "$FORMULA_PATH"
+            git commit -m "apple-pim-cli: update to v$NEW_VER"
+            if git push origin "HEAD:$branch"; then exit 0; fi
+            # Retry only when the remote branch actually advanced.
+            previous=$(git rev-parse "origin/$branch")
+            git fetch origin "$branch"
+            current=$(git rev-parse "origin/$branch")
+            if [[ "$previous" == "$current" ]]; then exit 1; fi
+            git checkout -B "$branch" "origin/$branch"
+          done
+          echo "::error::tap changed during all three attempts"
+          exit 1

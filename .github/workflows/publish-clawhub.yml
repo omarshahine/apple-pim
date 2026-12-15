@@ -101,28 +101,32 @@ jobs:
           npm run build
 
       - name: Sync manifest version to tag (tag is source of truth)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           cd openclaw
-          V="${{ steps.version.outputs.version }}"
           for f in package.json openclaw.plugin.json .claude-plugin/plugin.json; do
             [ -f "$f" ] || continue
-            node -e "const fs=require('fs'),p='$f',j=JSON.parse(fs.readFileSync(p));if('version' in j){j.version='$V';fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');console.log('synced '+p+' -> $V')}"
+            node -e "const fs=require('fs'),p='$f',j=JSON.parse(fs.readFileSync(p));if('version' in j){j.version=process.env.VERSION;fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');console.log('synced '+p+' -> '+process.env.VERSION)}"
           done
 
       - name: Publish to ClawHub
         id: publish
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CHANGELOG: ${{ steps.changelog.outputs.text }}
         run: |
           set -o pipefail
           clawhub package publish openclaw/ \
             --family code-plugin \
             --name apple-pim-cli \
             --display-name "Apple PIM" \
-            --version "${{ steps.version.outputs.version }}" \
-            --changelog "${{ steps.changelog.outputs.text }}" \
+            --version "$VERSION" \
+            --changelog "$CHANGELOG" \
             --tags "latest" \
-            --source-repo "${{ github.repository }}" \
-            --source-commit "${{ github.sha }}" \
-            --source-ref "${{ github.ref_name }}" 2>&1 | tee publish.log
+            --source-repo "$GITHUB_REPOSITORY" \
+            --source-commit "$GITHUB_SHA" \
+            --source-ref "$GITHUB_REF_NAME" 2>&1 | tee publish.log
           # ClawHub holds an update back until its security scans finish, which can take
           # longer than any reasonable wait ("Update submitted for X; pending security
           # scans before it becomes public"). That is an accepted upload, not a failure.

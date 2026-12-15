@@ -56,16 +56,17 @@ int main(int argc, char *argv[]) {
     return 71;
   }
 
-  // argv layout for zsh: ["/bin/zsh", script, <forwarded args...>, NULL].
-  char **args = calloc((size_t)argc + 2, sizeof(char *));
+  // -f suppresses user startup code before the dispatcher.
+  char **args = calloc((size_t)argc + 3, sizeof(char *));
   if (args == NULL) {
     perror("pim-helper: calloc");
     return 71;
   }
   args[0] = "/bin/zsh";
-  args[1] = script_path;
+  args[1] = "-f";
+  args[2] = script_path;
   for (int i = 1; i < argc; i++) {
-    args[i + 1] = argv[i];
+    args[i + 2] = argv[i];
   }
 
   execv("/bin/zsh", args);
