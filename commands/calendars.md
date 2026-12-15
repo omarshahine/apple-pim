@@ -53,7 +53,7 @@ Use `calendar` with action `batch_create` to create multiple events in one trans
 Use `calendar` with action `update` to modify an existing event:
 - Required: `id` (event ID from list/search)
 - Optional: `title`, `start`, `end`, `location`, `notes`, `url`, `allDay`, `availability`, `recurrence`, `futureEvents`
-- Convert an all-day event to a timed one: `allDay: false, start: "2026-03-20 09:00", end: "2026-03-20 10:00"`. Convert a timed event to all-day: `allDay: true, start: "2026-03-20"`. Omit `allDay` to leave it unchanged; alone, it keeps the existing date range
+- Convert an all-day event to a timed one: `allDay: false, start: "2026-03-20 09:00", end: "2026-03-20 10:00"`. Convert a timed event to all-day: `allDay: true, start: "2026-03-20", end: "2026-03-20"`. Omit `allDay` to leave it unchanged; alone, it keeps the event on its existing days
 - `availability`: `busy`, `free`, `tentative`, or `unavailable`; omit to leave it unchanged
 - Verification includes `allDayMatch` or `availabilityMatch` for each requested setting. If a saved event reports `storedAvailability: "notSupported"`, the availability check reports `false`.
 - For recurring events: use `futureEvents: true` to apply changes to all future occurrences

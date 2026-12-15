@@ -434,7 +434,7 @@ calendar-cli create --title "Meeting" --start "tomorrow 2pm" --attendees '[{"ema
 calendar-cli create --title "Focus" --start "tomorrow 9am" --duration 120 --availability free
 # Convert an all-day event to a timed one, and back
 calendar-cli update --id "<event-id>" --no-all-day --start "2026-03-20 09:00" --end "2026-03-20 10:00"
-calendar-cli update --id "<event-id>" --all-day --start "2026-03-20"
+calendar-cli update --id "<event-id>" --all-day --start "2026-03-20" --end "2026-03-20"
 calendar-cli update --id "<event-id>" --availability tentative
 ```
 

@@ -1079,7 +1079,8 @@ struct UpdateEvent: AsyncParsableCommand {
                 --start "2026-03-20 09:00" --end "2026-03-20 10:00"
 
             Convert a timed event to all-day:
-              calendar-cli update --id "<event-id>" --all-day --start "2026-03-20"
+              calendar-cli update --id "<event-id>" --all-day \\
+                --start "2026-03-20" --end "2026-03-20"
             """
     )
 
@@ -1136,7 +1137,7 @@ struct UpdateEvent: AsyncParsableCommand {
         if let newTitle = title {
             event.title = newTitle
         }
-        try applyScheduleChanges(to: event, allDay: allDay, start: start, end: end)
+        let expected = try applyScheduleChanges(to: event, allDay: allDay, start: start, end: end)
         if let choice = availability {
             event.availability = choice.eventKit
         }
@@ -1169,8 +1170,6 @@ struct UpdateEvent: AsyncParsableCommand {
             try addAttendeesToEvent(event, json: attendeesJSON)
         }
 
-        let resolvedStart = event.startDate!
-        let resolvedEnd = event.endDate!
         // Only use futureEvents span when explicitly requested by user
         let span: EKSpan = futureEvents ? .futureEvents : .thisEvent
         try eventStore.save(event, span: span)
@@ -1184,11 +1183,11 @@ struct UpdateEvent: AsyncParsableCommand {
         if start != nil || end != nil || allDay != nil || availability != nil {
             result["verification"] = buildVerification(
                 event: event,
-                requestedStart: start ?? ISO8601DateFormatter().string(from: event.startDate),
+                requestedStart: start ?? ISO8601DateFormatter().string(from: expected.start),
                 requestedEnd: end,
                 requestedCalendar: nil,
-                resolvedStart: resolvedStart,
-                resolvedEnd: resolvedEnd,
+                resolvedStart: expected.start,
+                resolvedEnd: expected.end,
                 requestedAllDay: allDay,
                 requestedAvailability: availability
             )
@@ -1199,22 +1198,28 @@ struct UpdateEvent: AsyncParsableCommand {
 }
 
 /// EventKit interprets the date setters in the event's current all-day mode.
-func applyScheduleChanges(to event: EKEvent, allDay: Bool?, start: String?, end: String?) throws {
+/// Returns the bounds the save should store: each parsed request, or the event's own bound after the mode change.
+@discardableResult
+func applyScheduleChanges(to event: EKEvent, allDay: Bool?, start: String?, end: String?) throws -> (start: Date, end: Date) {
     if let newAllDay = allDay, newAllDay != event.isAllDay {
         event.isAllDay = newAllDay
     }
+    var expected: (start: Date, end: Date) = (event.startDate, event.endDate)
     if let newStart = start {
         guard let date = parseDate(newStart) else {
             throw CLIError.invalidInput("Invalid start date: \(newStart)")
         }
         event.startDate = date
+        expected.start = date
     }
     if let newEnd = end {
         guard let date = parseDate(newEnd) else {
             throw CLIError.invalidInput("Invalid end date: \(newEnd)")
         }
         event.endDate = date
+        expected.end = date
     }
+    return expected
 }
 
 struct DeleteEvent: AsyncParsableCommand {

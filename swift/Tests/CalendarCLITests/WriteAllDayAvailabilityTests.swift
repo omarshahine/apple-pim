@@ -131,6 +131,14 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
         XCTAssertEqual(v["allFieldsMatch"] as? Bool, false)
     }
 
+    func testVerificationCatchesAnEndOnAnotherDay() {
+        let event = unsavedEvent(start: "2026-03-20 14:30")
+        let v = verify(event, start: "2026-03-20 14:30", end: "2026-03-21 15:30")
+        XCTAssertEqual(v["startMatch"] as? Bool, true)
+        XCTAssertEqual(v["endMatch"] as? Bool, false)
+        XCTAssertEqual(v["allFieldsMatch"] as? Bool, false)
+    }
+
     func testZeroLengthVerificationMatches() {
         let event = unsavedEvent(start: "2026-03-20 17:00", minutes: 0)
         let v = verify(event, start: "2026-03-20 17:00", end: "2026-03-20 17:00")
@@ -149,11 +157,24 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
         XCTAssertEqual(event.endDate, parseDate("2026-03-20 10:00"))
     }
 
-    func testSettingAllDayAppliesTheRequestedStartDay() throws {
+    func testSettingAllDayMovesBothBoundsToTheRequestedDay() throws {
         let event = unsavedEvent(start: "2026-03-20 14:30")
-        try applyScheduleChanges(to: event, allDay: true, start: "2026-03-22", end: nil)
+        let day = parseDate("2026-03-22")!
+        let expected = try applyScheduleChanges(to: event, allDay: true, start: "2026-03-22", end: "2026-03-22")
         XCTAssertTrue(event.isAllDay)
-        XCTAssertTrue(Calendar.current.isDate(event.startDate, inSameDayAs: parseDate("2026-03-22")!))
+        XCTAssertTrue(Calendar.current.isDate(event.startDate, inSameDayAs: day))
+        XCTAssertTrue(Calendar.current.isDate(event.endDate, inSameDayAs: day))
+        XCTAssertGreaterThanOrEqual(event.endDate, event.startDate)
+        XCTAssertEqual(expected.start, day)
+        XCTAssertEqual(expected.end, day)
+    }
+
+    func testScheduleChangesReportTheEventBoundForAnOmittedOne() throws {
+        let event = unsavedEvent(start: "2026-03-20 14:30")
+        let end = event.endDate
+        let expected = try applyScheduleChanges(to: event, allDay: nil, start: "2026-03-20 15:00", end: nil)
+        XCTAssertEqual(expected.start, parseDate("2026-03-20 15:00"))
+        XCTAssertEqual(expected.end, end)
     }
 
     func testClearingAllDayAloneKeepsTheExistingRange() throws {

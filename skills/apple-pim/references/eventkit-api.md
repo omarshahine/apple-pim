@@ -37,9 +37,11 @@ stored value and `availabilityMatch` in `verification`.
 
 To convert an all-day event to a timed one, use `update --no-all-day` with
 `--start` and `--end`. Use `update --all-day` to make an event all-day. The
-mode changes before the supplied bounds are applied. With neither bound
-supplied, the flag keeps the existing date range. For all-day events,
-verification compares supplied bounds by host-local calendar day.
+mode changes before the supplied bounds are applied. Pass both bounds when
+the event moves to another day: an omitted bound stays where it was. With
+neither bound supplied, EventKit converts the existing bounds and the event
+keeps its days. For all-day events, verification compares bounds by calendar
+day in the event's time zone, or the current calendar when it has none.
 
 ## Reminders
 

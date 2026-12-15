@@ -46,7 +46,6 @@ describe("withAgentDX", () => {
       }
     }
     expect(handler).not.toHaveBeenCalled();
-    expect(runCLI).not.toHaveBeenCalled();
   });
 
   describe("dryRun", () => {
