@@ -139,9 +139,7 @@ describe("buildCalendarUpdateArgs", () => {
     const attIndex = args.indexOf("--attendees");
     expect(JSON.parse(args[attIndex + 1])).toEqual(attendees);
   });
-});
 
-describe("buildCalendarUpdateArgs all-day and availability", () => {
   it("maps allDay true to --all-day and false to --no-all-day", () => {
     expect(buildCalendarUpdateArgs({ id: "evt_3", allDay: true })).toEqual(["update", "--id", "evt_3", "--all-day"]);
     expect(buildCalendarUpdateArgs({ id: "evt_3", allDay: false })).toEqual(["update", "--id", "evt_3", "--no-all-day"]);

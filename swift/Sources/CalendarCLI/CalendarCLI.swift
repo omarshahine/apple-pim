@@ -405,19 +405,9 @@ func participantRoleString(_ role: EKParticipantRole) -> String {
 
 // MARK: - Write Verification
 
-/// Compare requested inputs with the saved event and report each mismatch.
-/// Dates compare against the resolved values used for the write; all-day events compare by calendar day.
-func buildVerification(
-    event: EKEvent,
-    requestedStart: String,
-    requestedEnd: String?,
-    requestedCalendar: String?,
-    resolvedStart: Date,
-    resolvedEnd: Date,
-    targetCalendarID: String? = nil,
-    requestedAllDay: Bool? = nil,
-    requestedAvailability: AvailabilityChoice? = nil
-) -> [String: Any] {
+/// Build a verification dict comparing requested inputs against stored event values.
+/// Gives calling agents an immediate signal if date parsing produced wrong times.
+func buildVerification(event: EKEvent, requestedStart: String, requestedEnd: String?, requestedCalendar: String?, resolvedStart: Date, resolvedEnd: Date, targetCalendarID: String? = nil, requestedAllDay: Bool? = nil, requestedAvailability: AvailabilityChoice? = nil) -> [String: Any] {
     let storedStart = formatDate(event.startDate)
     let storedEnd = formatDate(event.endDate)
 
@@ -1107,7 +1097,7 @@ struct UpdateEvent: AsyncParsableCommand {
     @Option(name: .long, help: "New URL")
     var url: String?
 
-    @Flag(name: .long, inversion: .prefixedNo, help: "Make the event all-day, or timed with --no-all-day; alone it keeps the existing date range, so pass --start and --end to retime (default: unchanged)")
+    @Flag(name: .long, inversion: .prefixedNo, help: "Make the event all-day, or timed with --no-all-day (default: unchanged)")
     var allDay: Bool?
 
     @Option(name: .long, help: "New availability: busy, free, tentative, or unavailable")
@@ -1180,6 +1170,7 @@ struct UpdateEvent: AsyncParsableCommand {
             "event": eventToDict(event)
         ]
 
+        // Include verification when the schedule, all-day mode or availability was updated
         if start != nil || end != nil || allDay != nil || availability != nil {
             result["verification"] = buildVerification(
                 event: event,
@@ -1197,8 +1188,8 @@ struct UpdateEvent: AsyncParsableCommand {
     }
 }
 
-/// EventKit interprets the date setters in the event's current all-day mode.
-/// Returns the bounds the save should store: each parsed request, or the event's own bound after the mode change.
+/// Sets the mode first: EventKit reads the date setters in the event's current all-day mode.
+/// Returns the bounds the save should store.
 @discardableResult
 func applyScheduleChanges(to event: EKEvent, allDay: Bool?, start: String?, end: String?) throws -> (start: Date, end: Date) {
     if let newAllDay = allDay, newAllDay != event.isAllDay {
