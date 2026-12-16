@@ -1269,6 +1269,30 @@ struct BatchEventInput: Codable {
     var availability: String? = nil
 }
 
+extension BatchEventInput {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        title = try container.decode(String.self, forKey: .title)
+        start = try container.decode(String.self, forKey: .start)
+        end = try container.decodeIfPresent(String.self, forKey: .end)
+        duration = try container.decodeIfPresent(Int.self, forKey: .duration)
+        calendar = try container.decodeIfPresent(String.self, forKey: .calendar)
+        location = try container.decodeIfPresent(String.self, forKey: .location)
+        notes = try container.decodeIfPresent(String.self, forKey: .notes)
+        url = try container.decodeIfPresent(String.self, forKey: .url)
+        allDay = try container.decodeIfPresent(Bool.self, forKey: .allDay)
+        alarm = try container.decodeIfPresent([Int].self, forKey: .alarm)
+        recurrence = try container.decodeIfPresent(RecurrenceJSON.self, forKey: .recurrence)
+        attendees = try container.decodeIfPresent([AttendeeJSON].self, forKey: .attendees)
+        do {
+            availability = try container.decodeIfPresent(String.self, forKey: .availability)
+        } catch DecodingError.typeMismatch {
+            // Let parseAvailability report the error for this row.
+            availability = "non-string value"
+        }
+    }
+}
+
 func decodeBatchEvents(_ json: String) throws -> [BatchEventInput] {
     guard let data = json.data(using: .utf8),
           let events = try? JSONDecoder().decode([BatchEventInput].self, from: data) else {
