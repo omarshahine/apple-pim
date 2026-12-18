@@ -122,18 +122,19 @@ describe("Category 1: Tool Call Correctness", () => {
       expect(args).not.toContain("--no-all-day");
     });
 
-    it("passes a zero-length event as duration 0", async () => {
+    it("drops a synthetic zero duration", async () => {
       const args = await runCalendar({
-        action: "create", title: "Deadline", start: "2026-03-15T17:00:00", duration: 0,
+        action: "create", title: "Chat", start: "2026-03-15T17:00:00", duration: 0,
       });
-      expect(argsPairPresent(args, "--duration", "0")).toBe(true);
+      expect(args).not.toContain("--duration");
     });
 
     it("passes a zero-length event as end equal to start", async () => {
       const args = await runCalendar({
-        action: "create", title: "Deadline", start: "2026-03-15T17:00:00", end: "2026-03-15T17:00:00",
+        action: "create", title: "Deadline", start: "2026-03-15T17:00:00", end: "2026-03-15T17:00:00", duration: 0,
       });
       expect(argsPairPresent(args, "--end", "2026-03-15T17:00:00")).toBe(true);
+      expect(args).not.toContain("--duration");
     });
   });
 

@@ -41,7 +41,7 @@ Use `calendar` with action `create` to create a new event:
 - Optional: `end` OR `duration` (minutes), `calendar`, `location`, `notes`, `allDay`, `availability`, `alarm` (minutes before), `url`, `recurrence`
 - Availability values are `busy`, `free`, `tentative`, and `unavailable`. Omit `availability` for EventKit's default.
 - A create that requests availability includes `availabilityMatch` in `verification`. Check it to see whether the stored value matched.
-- Zero-length event (a deadline or marker): pass `duration: 0` or `end` equal to `start`. An omitted `duration` (and no `end`) gives one hour
+- Zero-length event (a deadline or marker): pass `end` equal to `start`. An omitted or zero `duration` (and no `end`) gives one hour
 
 ### Batch Create
 Use `calendar` with action `batch_create` to create multiple events in one transaction:

@@ -50796,7 +50796,7 @@ function buildCalendarDeleteArgs(args) {
 function buildCalendarCreateArgs(args, targetCalendar) {
   const cliArgs = ["create", "--title", args.title, "--start", args.start];
   if (args.end) cliArgs.push("--end", args.end);
-  else if (args.duration != null) cliArgs.push("--duration", String(args.duration));
+  if (args.duration) cliArgs.push("--duration", String(args.duration));
   if (targetCalendar) cliArgs.push("--calendar", targetCalendar);
   if (args.location) cliArgs.push("--location", args.location);
   if (args.notes) cliArgs.push("--notes", args.notes);
