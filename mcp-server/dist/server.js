@@ -50025,6 +50025,7 @@ var agentDXProperties = {
     description: "If true, validate required action inputs and return a preview without CLI calls. Batches validate the envelope only; the CLI handles indexed per-row failures during execution. Permissions, target existence, date parsing, attachment policy and other live-state checks run only during execution. Only applies to mutations."
   }
 };
+var availabilityValues = ["busy", "free", "tentative", "unavailable"];
 var tools = [
   {
     name: "calendar",
@@ -50052,7 +50053,8 @@ var tools = [
         duration: { type: "number", description: "Duration in minutes (create)" },
         location: { type: "string", description: "Event location" },
         notes: { type: "string", description: "Event notes" },
-        allDay: { type: "boolean", description: "All-day event" },
+        allDay: { type: "boolean", description: "All-day event (create). On update, true makes the event all-day and false makes it timed; omit to leave it unchanged" },
+        availability: { type: "string", enum: availabilityValues, description: "Availability (create/update): busy, free, tentative, or unavailable. Omit for EventKit's default on create, or to leave it unchanged on update" },
         alarm: { type: "array", items: { type: "number" }, description: "Alarm minutes before event" },
         url: { type: "string", description: "URL" },
         attendees: {
@@ -50087,6 +50089,7 @@ var tools = [
               notes: { type: "string" },
               url: { type: "string" },
               allDay: { type: "boolean" },
+              availability: { type: "string", enum: availabilityValues },
               alarm: { type: "array", items: { type: "number" } },
               attendees: {
                 type: "array",
@@ -50506,7 +50509,8 @@ var WRAPPER_KEYS = /* @__PURE__ */ new Set([
   "status",
   "success",
   "error",
-  "output"
+  "output",
+  "verification"
 ]);
 function pickFields(obj, fields) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return obj;
@@ -50721,6 +50725,12 @@ function validateMutation(tool, args) {
     if (tool === "calendar" || tool === "reminder") required2("title");
     if (tool === "calendar") required2("start");
   }
+  if (tool === "calendar" && ["create", "update"].includes(args.action)) {
+    if (args.allDay !== void 0 && typeof args.allDay !== "boolean") throw new Error("allDay must be a boolean");
+    if (args.availability !== void 0 && !availabilityValues.includes(args.availability)) {
+      throw new Error(`Invalid availability (expected ${availabilityValues.join(", ")})`);
+    }
+  }
   if (args.action === "batch_create") {
     const key = tool === "calendar" ? "events" : "reminders";
     array2(key);
@@ -50792,6 +50802,7 @@ function buildCalendarCreateArgs(args, targetCalendar) {
   if (args.notes) cliArgs.push("--notes", args.notes);
   if (args.url) cliArgs.push("--url", args.url);
   if (args.allDay) cliArgs.push("--all-day");
+  if (args.availability) cliArgs.push("--availability", args.availability);
   if (args.alarm) {
     for (const minutes of args.alarm) {
       const val = Math.abs(Number(minutes));
@@ -50814,6 +50825,9 @@ function buildCalendarUpdateArgs(args) {
   if (args.location) cliArgs.push("--location", args.location);
   if (args.notes) cliArgs.push("--notes", args.notes);
   if (args.url) cliArgs.push("--url", args.url);
+  if (args.allDay === true) cliArgs.push("--all-day");
+  if (args.allDay === false) cliArgs.push("--no-all-day");
+  if (args.availability) cliArgs.push("--availability", args.availability);
   if (args.recurrence) cliArgs.push("--recurrence", JSON.stringify(args.recurrence));
   if (args.attendees) cliArgs.push("--attendees", JSON.stringify(args.attendees));
   if (args.futureEvents) cliArgs.push("--future-events");

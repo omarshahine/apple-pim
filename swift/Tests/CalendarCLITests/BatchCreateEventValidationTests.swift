@@ -64,6 +64,44 @@ final class BatchCreateEventValidationTests: XCTestCase {
         XCTAssertEqual(events[0].recurrence?.daysOfTheWeek ?? [], ["monday", "wednesday"])
     }
 
+    func testDecodeBatchEventsNonStringAvailabilityFailsOnlyThatRow() throws {
+        let json = """
+        [
+          { "title": "Focus", "start": "2026-02-20 09:00", "availability": "free" },
+          { "title": "Number", "start": "2026-02-20 10:00", "availability": 5 },
+          { "title": "Absent", "start": "2026-02-20 11:00" },
+          { "title": "Bool", "start": "2026-02-20 12:00", "availability": true },
+          { "title": "Null", "start": "2026-02-20 13:00", "availability": null },
+          { "title": "Object", "start": "2026-02-20 14:00", "availability": { "value": "free" } },
+          { "title": "Array", "start": "2026-02-20 15:00", "availability": ["free"] }
+        ]
+        """
+
+        let events = try decodeBatchEvents(json)
+        guard events.count == 7 else { return XCTFail("Expected seven decoded rows") }
+        XCTAssertEqual(events.map(\.title), ["Focus", "Number", "Absent", "Bool", "Null", "Object", "Array"])
+        XCTAssertEqual(events[0].availability, "free")
+        XCTAssertEqual(try parseAvailability(XCTUnwrap(events[0].availability)), .free)
+        XCTAssertNil(events[2].availability)
+        XCTAssertNil(events[4].availability)
+
+        for index in [1, 3, 5, 6] {
+            XCTAssertThrowsError(try parseAvailability(XCTUnwrap(events[index].availability))) { error in
+                XCTAssertEqual((error as? CLIError)?.errorDescription,
+                               "Invalid availability: non-string value (expected busy, free, tentative, or unavailable)")
+            }
+        }
+    }
+
+    func testDecodeBatchEventsOtherMistypedFieldStillFailsWholeArray() throws {
+        let json = #"[{"title":"Good","start":"2026-02-20 09:00"},{"title":"Bad","start":"2026-02-20 10:00","duration":"x"}]"#
+        let valid = json.replacingOccurrences(of: #""duration":"x""#, with: #""duration":15"#)
+        XCTAssertEqual(try decodeBatchEvents(valid).count, 2)
+        XCTAssertThrowsError(try decodeBatchEvents(json)) { error in
+            XCTAssertEqual((error as? CLIError)?.errorDescription, "Invalid JSON format for events array")
+        }
+    }
+
     func testResolveBatchEventDatesUsesDurationWhenEndMissing() throws {
         let input = BatchEventInput(
             title: "Standup",

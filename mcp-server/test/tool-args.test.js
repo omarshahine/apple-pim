@@ -85,6 +85,26 @@ describe("buildCalendarCreateArgs", () => {
     expect(args[idx2 + 1]).toBe("720");
   });
 
+  it("drops a zero duration and passes a zero-length event as end equal to start", () => {
+    const base = { title: "Deadline", start: "2026-03-01 17:00" };
+    expect(buildCalendarCreateArgs({ ...base, duration: 0 }, null)).not.toContain("--duration");
+    expect(buildCalendarCreateArgs(base, null)).not.toContain("--duration");
+    const marker = buildCalendarCreateArgs({ ...base, end: base.start, duration: 0 }, null);
+    expect(marker.slice(marker.indexOf("--end"), marker.indexOf("--end") + 2)).toEqual(["--end", base.start]);
+    expect(marker).not.toContain("--duration");
+  });
+
+  it("passes --availability and never --no-all-day on create", () => {
+    const args = buildCalendarCreateArgs(
+      { title: "Focus", start: "2026-03-01 14:00", availability: "free", allDay: false },
+      "Work"
+    );
+    const idx = args.indexOf("--availability");
+    expect(args[idx + 1]).toBe("free");
+    expect(args).not.toContain("--all-day");
+    expect(args).not.toContain("--no-all-day");
+  });
+
   it("drops non-numeric alarm values", () => {
     const args = buildCalendarCreateArgs(
       { title: "Meeting", start: "2026-03-01 14:00", alarm: ["abc", NaN] },
@@ -117,6 +137,25 @@ describe("buildCalendarUpdateArgs", () => {
     expect(args).toContain("--attendees");
     const attIndex = args.indexOf("--attendees");
     expect(JSON.parse(args[attIndex + 1])).toEqual(attendees);
+  });
+
+  it("maps allDay true to --all-day and false to --no-all-day", () => {
+    expect(buildCalendarUpdateArgs({ id: "evt_3", allDay: true })).toEqual(["update", "--id", "evt_3", "--all-day"]);
+    expect(buildCalendarUpdateArgs({ id: "evt_3", allDay: false })).toEqual(["update", "--id", "evt_3", "--no-all-day"]);
+  });
+
+  it("leaves all-day and availability unchanged when omitted", () => {
+    expect(buildCalendarUpdateArgs({ id: "evt_3" })).toEqual(["update", "--id", "evt_3"]);
+  });
+
+  it("passes --availability on update", () => {
+    expect(buildCalendarUpdateArgs({ id: "evt_3", availability: "tentative" })).toEqual([
+      "update",
+      "--id",
+      "evt_3",
+      "--availability",
+      "tentative",
+    ]);
   });
 });
 
