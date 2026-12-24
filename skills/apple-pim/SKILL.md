@@ -166,6 +166,7 @@ Override path with `trustedSenders` parameter: `mail({ action: "auth_check", id:
 4. **Check `allowsContentModifications`** before attempting writes
 5. **Use `calendar` with action `batch_create`** when creating multiple events for efficiency
 6. **Read `availability`** for free/busy: `busy`, `free`, `tentative`, `unavailable`, or `notSupported`
+7. **Set `availability`** on create/update with `busy`, `free`, `tentative`, or `unavailable`; on update, `allDay: true`/`false` sets or clears all-day. Check each write or committed batch row’s `verification`. If `status: "unverified"`, inspect the saved event; do not repeat the write. If `availabilityMatch: false`, the stored availability differs
 
 ### EKSpan for Recurring Events
 

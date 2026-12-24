@@ -30,6 +30,23 @@ isn't readable, the command keeps EventKit's value. Check `auth-status` →
 read the store carries `"engine": "sqlite"`. `--engine sqlite` makes an unreadable store an
 error; `--engine eventkit` skips the store. Writes never read the store.
 
+`create` and `update` accept `--availability` with `busy`, `free`, `tentative`, or
+`unavailable`. For `batch-create`, set `availability` on the event object in
+`--json`. Single creates, updates, and each committed batch row that requests
+availability report the stored value and `availabilityMatch` in `verification`.
+`verification.status: "unverified"` means the write committed but its readback is
+unavailable, including a recurring event whose occurrence cannot be identified.
+Inspect the saved event rather than repeat the write. In batches, only `errors`
+contains unsuccessful rows; `created` retains every committed row and input index.
+
+To convert an all-day event to a timed one, use `update --no-all-day` with
+`--start` and `--end`. Use `update --all-day` to make an event all-day. The
+mode changes before the supplied bounds are applied. Pass both bounds when
+the event moves to another day: an omitted bound stays where it was. With
+neither bound supplied, EventKit converts the existing bounds and the event
+keeps its days. For all-day events, verification compares bounds by calendar
+day in the event's time zone, or the current calendar when it has none.
+
 ## Reminders
 
 Reminders are represented by `EKReminder`:
