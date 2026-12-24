@@ -49399,6 +49399,13 @@ function markItem(item, fieldKey) {
   }
   return marked;
 }
+function markBatchError(row, fieldKey) {
+  const marked = markItem(row, fieldKey);
+  if (marked && typeof marked.error === "string") {
+    marked.error = markUntrustedText(marked.error, `${fieldKey}.error`, FIELD_KEY_TO_DOMAIN[fieldKey]);
+  }
+  return marked;
+}
 function markToolResult(result, toolName) {
   if (!result || typeof result !== "object") return result;
   const marked = { ...result };
@@ -49406,9 +49413,16 @@ function markToolResult(result, toolName) {
     if (marked.events && Array.isArray(marked.events)) {
       marked.events = marked.events.map((e) => markItem(e, "event"));
     }
-    if (marked.title !== void 0) {
-      return markItem(marked, "event");
+    if (marked.event && typeof marked.event === "object") {
+      marked.event = markItem(marked.event, "event");
     }
+    if (Array.isArray(marked.created)) {
+      marked.created = marked.created.map((event) => markItem(event, "event"));
+    }
+    if (Array.isArray(marked.errors)) {
+      marked.errors = marked.errors.map((row) => markBatchError(row, "event"));
+    }
+    return markItem(marked, "event");
   }
   if (toolName === "reminder") {
     if (marked.reminders && Array.isArray(marked.reminders)) {
@@ -49429,9 +49443,13 @@ function markToolResult(result, toolName) {
         };
       });
     }
-    if (marked.title !== void 0 && !marked.events) {
-      return markItem(marked, "reminder");
+    if (Array.isArray(marked.created)) {
+      marked.created = marked.created.map((reminder) => markItem(reminder, "reminder"));
     }
+    if (Array.isArray(marked.errors)) {
+      marked.errors = marked.errors.map((row) => markBatchError(row, "reminder"));
+    }
+    return markItem(marked, "reminder");
   }
   if (toolName === "contact") {
     if (marked.contacts && Array.isArray(marked.contacts)) {
