@@ -181,6 +181,32 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
         XCTAssertEqual(receipt.verification["allFieldsMatch"] as? Bool, false)
     }
 
+    func testSameSeriesIdCannotVerifyDifferentOrUnknownOccurrence() {
+        let first = parseDate("2026-03-20 09:00")!
+        let second = parseDate("2026-03-27 09:00")!
+        XCTAssertFalse(matchesOccurrenceDate(isRecurring: true, expected: second, actual: first))
+        XCTAssertFalse(matchesOccurrenceDate(isRecurring: true, expected: nil, actual: second))
+        XCTAssertTrue(matchesOccurrenceDate(isRecurring: true, expected: second, actual: second))
+        XCTAssertTrue(matchesOccurrenceDate(isRecurring: false, expected: nil, actual: nil))
+    }
+
+    func testUnavailableReadbackPreservesRequestedValuesAndBatchIndex() {
+        let start = "2026-03-20 14:30"
+        let event = unsavedEvent(start: start)
+        let receipt = verifyCommittedWrite(event: event, lookup: { _ in nil }, requestedStart: start,
+            requestedEnd: nil, requestedCalendar: "Fixture", resolvedStart: event.startDate,
+            resolvedEnd: event.endDate, requestedAllDay: false, requestedAvailability: .free)
+        let row = batchCommittedRow(index: 2, receipt: receipt)
+        let verification = row["verification"] as? [String: Any]
+        XCTAssertEqual(row["index"] as? Int, 2)
+        XCTAssertEqual(verification?["status"] as? String, "unverified")
+        XCTAssertEqual(verification?["requestedAvailability"] as? String, "free")
+        XCTAssertEqual(verification?["requestedAllDay"] as? Bool, false)
+        XCTAssertEqual(verification?["requestedCalendar"] as? String, "Fixture")
+        XCTAssertEqual(verification?["requestedStart"] as? String, start)
+        XCTAssertNil(verification?["storedAvailability"])
+    }
+
     // MARK: - Update schedule changes
 
     func testClearingAllDayAppliesBothTimedBounds() throws {

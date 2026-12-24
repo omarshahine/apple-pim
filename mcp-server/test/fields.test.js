@@ -63,6 +63,23 @@ describe("applyFieldSelection", () => {
     });
   });
 
+  it("preserves committed batch indexes, verification, and complete error rows", () => {
+    const verification = { status: "unverified", allFieldsMatch: false, message: "Do not repeat the write" };
+    const errors = [{ index: 0, title: "Bad", error: "Invalid availability" }];
+    const result = {
+      success: false, message: "Batch create completed", createdCount: 1, errorCount: 1,
+      created: [{ id: "committed", index: 1, title: "Valid", notes: "Unrequested", verification }], errors,
+    };
+    expect(applyFieldSelection(result, ["title"])).toEqual({
+      ...result, created: [{ id: "committed", index: 1, title: "Valid", verification }],
+    });
+  });
+
+  it("preserves a single calendar write's event identity and verification", () => {
+    const result = { success: true, event: { id: "committed", title: "T", notes: "Long" }, verification: { status: "verified" } };
+    expect(applyFieldSelection(result, ["title"])).toEqual({ ...result, event: { id: "committed", title: "T" } });
+  });
+
   it("handles null/non-object results gracefully", () => {
     expect(applyFieldSelection(null, ["title"])).toBeNull();
     expect(applyFieldSelection("text", ["title"])).toBe("text");

@@ -480,15 +480,28 @@ func committedWriteReceipt(staged: [String: Any], readback: (String) -> (event: 
     return (staged, [
         "status": "unverified",
         "allFieldsMatch": false,
-        "message": "Write committed, but event readback is unavailable. Do not repeat the create; inspect the saved event first."
+        "message": "Write committed, but event readback is unavailable. Do not repeat the write; inspect the saved event first."
     ])
+}
+
+/// EventKit's series identifier can identify more than one occurrence. A
+/// same-ID readback alone cannot prove we found the edited occurrence.
+func matchesOccurrenceDate(isRecurring: Bool, expected: Date?, actual: Date?) -> Bool {
+    guard isRecurring else { return true }
+    guard let expected, let actual else { return false }
+    return abs(expected.timeIntervalSince(actual)) < 1.0
+}
+
+func matchesCommittedOccurrence(event: EKEvent, stored: EKEvent) -> Bool {
+    matchesOccurrenceDate(isRecurring: event.hasRecurrenceRules || event.isDetached || stored.hasRecurrenceRules || stored.isDetached,
+                          expected: event.occurrenceDate, actual: stored.occurrenceDate)
 }
 
 /// Use a fresh store after commit, not the modified EventKit object. In
 /// particular, availability may be ignored or normalized by the calendar.
 func verifyCommittedWrite(event: EKEvent, lookup: (String) -> EKEvent?, requestedStart: String, requestedEnd: String?, requestedCalendar: String?, resolvedStart: Date, resolvedEnd: Date, targetCalendarID: String? = nil, requestedAllDay: Bool? = nil, requestedAvailability: AvailabilityChoice? = nil) -> (event: [String: Any], verification: [String: Any]) {
     let receipt = committedWriteReceipt(staged: eventToDict(event)) { id in
-        guard let stored = lookup(id) else { return nil }
+        guard let stored = lookup(id), matchesCommittedOccurrence(event: event, stored: stored) else { return nil }
         return (eventToDict(stored), buildVerification(event: stored, requestedStart: requestedStart, requestedEnd: requestedEnd,
             requestedCalendar: requestedCalendar, resolvedStart: resolvedStart, resolvedEnd: resolvedEnd,
             targetCalendarID: targetCalendarID, requestedAllDay: requestedAllDay, requestedAvailability: requestedAvailability))
@@ -504,6 +517,13 @@ func verifyCommittedWrite(event: EKEvent, lookup: (String) -> EKEvent?, requeste
         return (receipt.event, verification)
     }
     return receipt
+}
+
+func batchCommittedRow(index: Int, receipt: (event: [String: Any], verification: [String: Any])) -> [String: Any] {
+    var row = receipt.event
+    row["index"] = index
+    row["verification"] = receipt.verification
+    return row
 }
 
 // MARK: - Attendee Write Support (Private API)
@@ -1453,10 +1473,7 @@ struct BatchCreateEvent: AsyncParsableCommand {
                 requestedStart: staged.input.start, requestedEnd: staged.input.end, requestedCalendar: staged.input.calendar,
                 resolvedStart: staged.start, resolvedEnd: staged.end, targetCalendarID: staged.calendarID,
                 requestedAllDay: staged.input.allDay, requestedAvailability: staged.availability)
-            var row = receipt.event
-            row["index"] = staged.index
-            row["verification"] = receipt.verification
-            return row
+            return batchCommittedRow(index: staged.index, receipt: receipt)
         }
 
         outputJSON([
