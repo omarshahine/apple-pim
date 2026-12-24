@@ -47,6 +47,7 @@ Use `calendar` with action `create` to create a new event:
 Use `calendar` with action `batch_create` to create multiple events in one transaction:
 - Required: `events` (array of event objects, each with at least `title` and `start`)
 - Each event can include `availability` using the same values as a single create. Each committed row in `created` includes its input `index` and a post-commit `verification` result. Do not retry a committed row if verification is `unverified` or the stored availability differs; only `errors` reports unsuccessful rows.
+- Batch JSON preserves an explicitly supplied `duration: 0` as zero length; use `end` equal to `start` for an unambiguous deadline/marker, as with single create.
 - More efficient for bulk operations (e.g., scheduling a week of meetings)
 
 ### Update Event
