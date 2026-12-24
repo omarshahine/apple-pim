@@ -50590,13 +50590,13 @@ function applyFieldSelection(result, fields) {
   const filtered = {};
   for (const [key, value] of Object.entries(result)) {
     if (key === "created" && Array.isArray(value)) {
-      filtered[key] = value.map((item) => pickFields(item, [...fields, "index", "verification"]));
+      filtered[key] = fieldSet.has("created") ? value : value.map((item) => pickFields(item, [...fields, "index", "verification"]));
     } else if (key === "errors") {
       filtered[key] = value;
     } else if (WRAPPER_KEYS.has(key) && Array.isArray(value)) {
       filtered[key] = value.map((item) => pickFields(item, fields));
     } else if ((key === "message" || key === "event") && value && typeof value === "object") {
-      filtered[key] = pickFields(value, fields);
+      filtered[key] = key === "event" && fieldSet.has("event") ? value : pickFields(value, fields);
     } else if (WRAPPER_KEYS.has(key)) {
       filtered[key] = value;
     } else {

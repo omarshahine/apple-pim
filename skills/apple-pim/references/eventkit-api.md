@@ -32,8 +32,12 @@ error; `--engine eventkit` skips the store. Writes never read the store.
 
 `create` and `update` accept `--availability` with `busy`, `free`, `tentative`, or
 `unavailable`. For `batch-create`, set `availability` on the event object in
-`--json`. Single creates and updates that request availability report the
-stored value and `availabilityMatch` in `verification`.
+`--json`. Single creates, updates, and each committed batch row that requests
+availability report the stored value and `availabilityMatch` in `verification`.
+`verification.status: "unverified"` means the write committed but its readback is
+unavailable, including a recurring event whose occurrence cannot be identified.
+Inspect the saved event rather than repeat the write. In batches, only `errors`
+contains unsuccessful rows; `created` retains every committed row and input index.
 
 To convert an all-day event to a timed one, use `update --no-all-day` with
 `--start` and `--end`. Use `update --all-day` to make an event all-day. The

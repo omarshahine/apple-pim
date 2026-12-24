@@ -73,11 +73,13 @@ describe("applyFieldSelection", () => {
     expect(applyFieldSelection(result, ["title"])).toEqual({
       ...result, created: [{ id: "committed", index: 1, title: "Valid", verification }],
     });
+    expect(applyFieldSelection(result, ["created"])).toEqual(result);
   });
 
   it("preserves a single calendar write's event identity and verification", () => {
     const result = { success: true, event: { id: "committed", title: "T", notes: "Long" }, verification: { status: "verified" } };
     expect(applyFieldSelection(result, ["title"])).toEqual({ ...result, event: { id: "committed", title: "T" } });
+    expect(applyFieldSelection(result, ["event"])).toEqual(result);
   });
 
   it("handles null/non-object results gracefully", () => {
