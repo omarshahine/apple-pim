@@ -3124,9 +3124,9 @@ var require_utils = __commonJS({
     var isUserinfoCharacter = RegExp.prototype.test.bind(/^[A-Za-z0-9\-._~!$&'()*+,;=:]$/u);
     var BYTE_HEX = new Array(256);
     {
-      const HEX_DIGITS2 = "0123456789ABCDEF";
+      const HEX_DIGITS3 = "0123456789ABCDEF";
       for (let i = 0; i < 256; i++) {
-        BYTE_HEX[i] = "%" + HEX_DIGITS2[i >> 4] + HEX_DIGITS2[i & 15];
+        BYTE_HEX[i] = "%" + HEX_DIGITS3[i >> 4] + HEX_DIGITS3[i & 15];
       }
     }
     function percentEncodeNonAscii(cp) {
@@ -3269,8 +3269,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path2) {
-      let input = path2;
+    function removeDotSegments(path3) {
+      let input = path3;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3344,11 +3344,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path2) {
-      if (path2 === "" || path2[0] === "/") {
-        return removeDotSegments(path2);
+    function removeDotSegmentsRelative(path3) {
+      if (path3 === "" || path3[0] === "/") {
+        return removeDotSegments(path3);
       }
-      const segments = path2.split("/");
+      const segments = path3.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3711,8 +3711,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path2 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path2 && path2 !== "/" ? path2 : void 0;
+        const path3 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path3 && path3 !== "/" ? path3 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7268,12 +7268,12 @@ var require_libbase64 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.Decoder = exports.Encoder = void 0;
-    exports.encode = encode6;
+    exports.encode = encode8;
     exports.decode = decode6;
     exports.wrap = wrap3;
     var node_buffer_1 = __require("node:buffer");
     var node_stream_1 = __require("node:stream");
-    function encode6(buffer) {
+    function encode8(buffer) {
       if (typeof buffer === "string") {
         return node_buffer_1.Buffer.from(buffer, "utf-8").toString("base64");
       }
@@ -7428,12 +7428,12 @@ var require_libbase64 = __commonJS({
           this._remainingBytes = buf.subarray(buf.length - extra);
           buf = buf.subarray(0, buf.length - extra);
         }
-        this._emit(encode6(buf), false);
+        this._emit(encode8(buf), false);
         done();
       }
       /** @internal */
       _flush(done) {
-        this._emit(this._remainingBytes ? encode6(this._remainingBytes) : "", true);
+        this._emit(this._remainingBytes ? encode8(this._remainingBytes) : "", true);
         this._remainingBytes = null;
         done();
       }
@@ -7492,7 +7492,7 @@ var require_libbase64 = __commonJS({
     };
     exports.Decoder = Decoder3;
     var libbase642 = {
-      encode: encode6,
+      encode: encode8,
       decode: decode6,
       wrap: wrap3,
       Encoder: Encoder3,
@@ -7509,18 +7509,18 @@ var require_libqp = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.Decoder = exports.Encoder = void 0;
-    exports.encode = encode6;
+    exports.encode = encode8;
     exports.decode = decode6;
     exports.wrap = wrap3;
     var node_stream_1 = __require("node:stream");
     var MIN_LINE_LENGTH2 = 4;
-    var QP_LITERAL2 = new Uint8Array(256);
+    var QP_LITERAL3 = new Uint8Array(256);
     for (let i = 0; i < 256; i++) {
-      QP_LITERAL2[i] = i === 9 || i === 10 || i === 13 || i >= 32 && i <= 126 && i !== 61 ? 1 : 0;
+      QP_LITERAL3[i] = i === 9 || i === 10 || i === 13 || i >= 32 && i <= 126 && i !== 61 ? 1 : 0;
     }
-    var HEX_DIGITS2 = Buffer.from("0123456789ABCDEF", "latin1");
+    var HEX_DIGITS3 = Buffer.from("0123456789ABCDEF", "latin1");
     var isWhitespace3 = (c) => c === 32 || c === 9;
-    function encode6(buffer) {
+    function encode8(buffer) {
       return encodeBytes2(typeof buffer === "string" ? Buffer.from(buffer, "utf-8") : buffer);
     }
     function encodeBytes2(buffer, next, binary, previous) {
@@ -7532,13 +7532,13 @@ var require_libqp = __commonJS({
         const preceding = i > 0 ? buffer[i - 1] : previous;
         const following = i + 1 < len ? buffer[i + 1] : next;
         const loneLineBreak = binary && (ord === 13 ? following !== 10 : ord === 10 && preceding !== 13);
-        if (QP_LITERAL2[ord] && !loneLineBreak && !(isWhitespace3(ord) && (following === void 0 || following === 10 || following === 13)) && !(ord === 45 && (preceding === void 0 || preceding === 10 || preceding === 13))) {
+        if (QP_LITERAL3[ord] && !loneLineBreak && !(isWhitespace3(ord) && (following === void 0 || following === 10 || following === 13)) && !(ord === 45 && (preceding === void 0 || preceding === 10 || preceding === 13))) {
           output[pos++] = ord;
           continue;
         }
         output[pos++] = 61;
-        output[pos++] = HEX_DIGITS2[Math.floor(ord / 16)];
-        output[pos++] = HEX_DIGITS2[ord % 16];
+        output[pos++] = HEX_DIGITS3[Math.floor(ord / 16)];
+        output[pos++] = HEX_DIGITS3[ord % 16];
       }
       return output.toString("latin1", 0, pos);
     }
@@ -7645,7 +7645,7 @@ var require_libqp = __commonJS({
       return end > (line.startsWith("=2D") ? 3 : 0) ? line.substr(0, end) : line;
     }
     var toBuffer2 = (chunk, encoding) => typeof chunk === "string" ? Buffer.from(chunk, encoding) : chunk;
-    var ENCODE_SLICE_SIZE2 = 64 * 1024;
+    var ENCODE_SLICE_SIZE3 = 64 * 1024;
     var Encoder3 = class extends node_stream_1.Transform {
       /**
        * @param [options] Stream options
@@ -7707,8 +7707,8 @@ var require_libqp = __commonJS({
        * @internal
        */
       _encodeSlices(buf, next) {
-        for (let start = 0; start < buf.length; start += ENCODE_SLICE_SIZE2) {
-          const end = Math.min(start + ENCODE_SLICE_SIZE2, buf.length);
+        for (let start = 0; start < buf.length; start += ENCODE_SLICE_SIZE3) {
+          const end = Math.min(start + ENCODE_SLICE_SIZE3, buf.length);
           let qp = encodeBytes2(buf.subarray(start, end), end < buf.length ? buf[end] : next, this.options.binary, this._lastByte);
           this._lastByte = buf[end - 1];
           if (this.options.lineLength) {
@@ -7894,7 +7894,7 @@ var require_libqp = __commonJS({
     };
     exports.Decoder = Decoder3;
     var libqp2 = {
-      encode: encode6,
+      encode: encode8,
       decode: decode6,
       wrap: wrap3,
       Encoder: Encoder3,
@@ -11470,14 +11470,14 @@ var require_streams = __commonJS({
     "use strict";
     var Buffer5 = require_safer().Buffer;
     module.exports = function(streamModule) {
-      var Transform6 = streamModule.Transform;
+      var Transform8 = streamModule.Transform;
       function IconvLiteEncoderStream(conv, options) {
         this.conv = conv;
         options = options || {};
         options.decodeStrings = false;
-        Transform6.call(this, options);
+        Transform8.call(this, options);
       }
-      IconvLiteEncoderStream.prototype = Object.create(Transform6.prototype, {
+      IconvLiteEncoderStream.prototype = Object.create(Transform8.prototype, {
         constructor: { value: IconvLiteEncoderStream }
       });
       IconvLiteEncoderStream.prototype._transform = function(chunk, encoding, done) {
@@ -11516,9 +11516,9 @@ var require_streams = __commonJS({
         this.conv = conv;
         options = options || {};
         options.encoding = this.encoding = "utf8";
-        Transform6.call(this, options);
+        Transform8.call(this, options);
       }
-      IconvLiteDecoderStream.prototype = Object.create(Transform6.prototype, {
+      IconvLiteDecoderStream.prototype = Object.create(Transform8.prototype, {
         constructor: { value: IconvLiteDecoderStream }
       });
       IconvLiteDecoderStream.prototype._transform = function(chunk, encoding, done) {
@@ -11571,7 +11571,7 @@ var require_lib = __commonJS({
     module.exports.encodings = null;
     module.exports.defaultCharUnicode = "\uFFFD";
     module.exports.defaultCharSingleByte = "?";
-    module.exports.encode = function encode6(str, encoding, options) {
+    module.exports.encode = function encode8(str, encoding, options) {
       str = "" + (str || "");
       var encoder = module.exports.getEncoder(encoding, options);
       var res = encoder.write(str);
@@ -15310,7 +15310,7 @@ var require_charset = __commonJS({
     };
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.DecodeStream = void 0;
-    exports.encode = encode6;
+    exports.encode = encode8;
     exports.decode = decode6;
     exports.convert = convert3;
     exports.normalizeCharset = normalizeCharset2;
@@ -15332,7 +15332,7 @@ var require_charset = __commonJS({
     };
     var JAPANESE_CHARSET2 = /^jis|^iso-?2022-?jp|^EUCJP/i;
     var CHARSET_ALIASES2 = new Map(Object.entries(charsets_js_1.default));
-    function encode6(str) {
+    function encode8(str) {
       return node_buffer_1.Buffer.from(str, "utf-8");
     }
     function decode6(buf, fromCharset) {
@@ -15371,9 +15371,9 @@ var require_charset = __commonJS({
         if (UTF8_COMPATIBLE2.test(fromCharset)) {
           return data;
         }
-        return encode6(decode6(data, fromCharset));
+        return encode8(decode6(data, fromCharset));
       }
-      return encode6(data);
+      return encode8(data);
     }
     function normalizeCharset2(charset) {
       let name2 = (charset || "UTF-8").toString().toLowerCase().trim();
@@ -15504,7 +15504,7 @@ var require_charset = __commonJS({
     function createDecodeStream2(charset) {
       return new DecodeStream2(charset);
     }
-    exports.default = { encode: encode6, decode: decode6, convert: convert3, normalizeCharset: normalizeCharset2, createDecodeStream: createDecodeStream2, DecodeStream: DecodeStream2 };
+    exports.default = { encode: encode8, decode: decode6, convert: convert3, normalizeCharset: normalizeCharset2, createDecodeStream: createDecodeStream2, DecodeStream: DecodeStream2 };
     Object.defineProperty(exports, "default", { value: exports, enumerable: false, writable: true, configurable: true });
   }
 });
@@ -19006,7 +19006,7 @@ var require_mime_node = __commonJS({
         this.multipart = this.contentType && this.contentType.substr(0, this.contentType.indexOf("/")) === "multipart" && this.contentType.substr(this.contentType.indexOf("/") + 1) || false;
         let boundary = (parsedContentType.params.boundary || "").trimEnd();
         let ascii = Buffer.byteLength(boundary) === boundary.length;
-        this._boundary = boundary && ascii ? Buffer.from(boundary) : false;
+        this._boundary = boundary && ascii && this.multipart ? Buffer.from(boundary) : false;
         this.rfc822 = this.contentType === "message/rfc822";
         if (!this.parentNode || this.parentNode.rfc822) {
           this.partNr = this.parentNode ? this.parentNode.getPartNr("TEXT") : ["TEXT"];
@@ -19178,7 +19178,7 @@ var require_mime_node = __commonJS({
 var require_message_splitter = __commonJS({
   "../node_modules/@zone-eu/mailsplit/lib/message-splitter.js"(exports, module) {
     "use strict";
-    var Transform6 = __require("stream").Transform;
+    var Transform8 = __require("stream").Transform;
     var MimeNode = require_mime_node();
     var MAX_HEAD_SIZE = 1 * 1024 * 1024;
     var MAX_CHILD_NODES = 1e3;
@@ -19210,7 +19210,7 @@ var require_message_splitter = __commonJS({
       }
       return end;
     }
-    var MessageSplitter = class extends Transform6 {
+    var MessageSplitter = class extends Transform8 {
       /**
        * @param {SplitterOptions} [config]
        */
@@ -19690,8 +19690,8 @@ var require_message_splitter = __commonJS({
 var require_message_joiner = __commonJS({
   "../node_modules/@zone-eu/mailsplit/lib/message-joiner.js"(exports, module) {
     "use strict";
-    var Transform6 = __require("stream").Transform;
-    var MessageJoiner = class extends Transform6 {
+    var Transform8 = __require("stream").Transform;
+    var MessageJoiner = class extends Transform8 {
       /**
        * Creates a joiner that accepts splitter objects and emits Buffer chunks.
        */
@@ -19734,13 +19734,13 @@ var require_message_joiner = __commonJS({
 var require_flowed_decoder = __commonJS({
   "../node_modules/@zone-eu/mailsplit/lib/flowed-decoder.js"(exports, module) {
     "use strict";
-    var Transform6 = __require("stream").Transform;
+    var Transform8 = __require("stream").Transform;
     var libmime2 = require_libmime();
     var Libmime2 = (
       /** @type {any} */
       libmime2.Libmime
     );
-    var FlowedDecoder2 = class extends Transform6 {
+    var FlowedDecoder2 = class extends Transform8 {
       /**
        * @param {FlowedDecoderOptions} [config] Flowed text and charset decoding settings.
        */
@@ -19789,9 +19789,9 @@ var require_flowed_decoder = __commonJS({
 var require_node_rewriter = __commonJS({
   "../node_modules/@zone-eu/mailsplit/lib/node-rewriter.js"(exports, module) {
     "use strict";
-    var Transform6 = __require("stream").Transform;
+    var Transform8 = __require("stream").Transform;
     var FlowedDecoder2 = require_flowed_decoder();
-    var NodeRewriter = class extends Transform6 {
+    var NodeRewriter = class extends Transform8 {
       /**
        * @param {FilterFunc} filterFunc Function that receives a MIME node and returns true to rewrite it.
        * @param {Function} [rewriteAction] Optional compatibility hook stored on the instance.
@@ -19976,9 +19976,9 @@ var require_node_rewriter = __commonJS({
 var require_node_streamer = __commonJS({
   "../node_modules/@zone-eu/mailsplit/lib/node-streamer.js"(exports, module) {
     "use strict";
-    var Transform6 = __require("stream").Transform;
+    var Transform8 = __require("stream").Transform;
     var FlowedDecoder2 = require_flowed_decoder();
-    var NodeStreamer = class extends Transform6 {
+    var NodeStreamer = class extends Transform8 {
       /**
        * @param {FilterFunc} filterFunc Function that receives a MIME node and returns true to stream it.
        * @param {Function} [streamAction] Optional compatibility hook stored on the instance.
@@ -20112,8 +20112,8 @@ var require_node_streamer = __commonJS({
 var require_chunked_passthrough = __commonJS({
   "../node_modules/@zone-eu/mailsplit/lib/chunked-passthrough.js"(exports, module) {
     "use strict";
-    var { Transform: Transform6 } = __require("stream");
-    var ChunkedPassthrough2 = class extends Transform6 {
+    var { Transform: Transform8 } = __require("stream");
+    var ChunkedPassthrough2 = class extends Transform8 {
       /**
        * @param {import('..').ChunkedPassthroughOptions} [options]
        */
@@ -20279,8 +20279,8 @@ var require_he = __commonJS({
       var parseError = function(message) {
         throw Error("Parse error: " + message);
       };
-      var encode6 = function(string3, options) {
-        options = merge2(options, encode6.options);
+      var encode8 = function(string3, options) {
+        options = merge2(options, encode8.options);
         var strict = options.strict;
         if (strict && regexInvalidRawCodePoint.test(string3)) {
           parseError("forbidden code point");
@@ -20327,7 +20327,7 @@ var require_he = __commonJS({
           return escapeCodePoint(codePoint);
         }).replace(regexBmpWhitelist, escapeBmpSymbol);
       };
-      encode6.options = {
+      encode8.options = {
         "allowUnsafeSymbols": false,
         "encodeEverything": false,
         "strict": false,
@@ -20405,7 +20405,7 @@ var require_he = __commonJS({
       };
       var he3 = {
         "version": "1.2.0",
-        "encode": encode6,
+        "encode": encode8,
         "decode": decode6,
         "escape": escape4,
         "unescape": decode6
@@ -22026,7 +22026,7 @@ var require_punycode = __commonJS({
       }
       return String.fromCodePoint(...output);
     };
-    var encode6 = function(input) {
+    var encode8 = function(input) {
       const output = [];
       input = ucs2decode(input);
       const inputLength = input.length;
@@ -22092,7 +22092,7 @@ var require_punycode = __commonJS({
     };
     var toASCII = function(input) {
       return mapDomain(input, function(string3) {
-        return regexNonASCII.test(string3) ? "xn--" + encode6(string3) : string3;
+        return regexNonASCII.test(string3) ? "xn--" + encode8(string3) : string3;
       });
     };
     var punycode2 = {
@@ -22114,7 +22114,7 @@ var require_punycode = __commonJS({
         "encode": ucs2encode
       },
       "decode": decode6,
-      "encode": encode6,
+      "encode": encode8,
       "toASCII": toASCII,
       "toUnicode": toUnicode
     };
@@ -24194,7 +24194,7 @@ var require_select = __commonJS({
       var nodeType = n.parentNode.nodeType;
       return nodeType === 1 || nodeType === 9;
     };
-    var unquote = function(str) {
+    var unquote2 = function(str) {
       if (!str) return str;
       var ch = str[0];
       if (ch === '"' || ch === "'") {
@@ -24760,7 +24760,7 @@ var require_select = __commonJS({
         return cap[1][0] === "." ? selectors.attr("class", "~=", decodeid(cap[1].substring(1)), false) : selectors.attr("id", "=", decodeid(cap[1].substring(1)), false);
       }
       if (cap[2]) {
-        return cap[3] ? selectors[decodeid(cap[2])](unquote(cap[3])) : selectors[decodeid(cap[2])];
+        return cap[3] ? selectors[decodeid(cap[2])](unquote2(cap[3])) : selectors[decodeid(cap[2])];
       }
       if (cap[4]) {
         var value = cap[6];
@@ -24768,7 +24768,7 @@ var require_select = __commonJS({
         if (i) {
           value = value.replace(/\s*I$/i, "");
         }
-        return selectors.attr(decodeid(cap[4]), cap[5] || "-", unquote(value), i);
+        return selectors.attr(decodeid(cap[4]), cap[5] || "-", unquote2(value), i);
       }
       throw new SyntaxError("Unknown Selector.");
     };
@@ -27166,32 +27166,32 @@ var require_URL = __commonJS({
           else
             return basepath.substring(0, lastslash + 1) + refpath;
         }
-        function remove_dot_segments(path2) {
-          if (!path2) return path2;
+        function remove_dot_segments(path3) {
+          if (!path3) return path3;
           var output = "";
-          while (path2.length > 0) {
-            if (path2 === "." || path2 === "..") {
-              path2 = "";
+          while (path3.length > 0) {
+            if (path3 === "." || path3 === "..") {
+              path3 = "";
               break;
             }
-            var twochars = path2.substring(0, 2);
-            var threechars = path2.substring(0, 3);
-            var fourchars = path2.substring(0, 4);
+            var twochars = path3.substring(0, 2);
+            var threechars = path3.substring(0, 3);
+            var fourchars = path3.substring(0, 4);
             if (threechars === "../") {
-              path2 = path2.substring(3);
+              path3 = path3.substring(3);
             } else if (twochars === "./") {
-              path2 = path2.substring(2);
+              path3 = path3.substring(2);
             } else if (threechars === "/./") {
-              path2 = "/" + path2.substring(3);
-            } else if (twochars === "/." && path2.length === 2) {
-              path2 = "/";
-            } else if (fourchars === "/../" || threechars === "/.." && path2.length === 3) {
-              path2 = "/" + path2.substring(4);
+              path3 = "/" + path3.substring(3);
+            } else if (twochars === "/." && path3.length === 2) {
+              path3 = "/";
+            } else if (fourchars === "/../" || threechars === "/.." && path3.length === 3) {
+              path3 = "/" + path3.substring(4);
               output = output.replace(/\/?[^\/]*$/, "");
             } else {
-              var segment = path2.match(/(\/?([^\/]*))/)[0];
+              var segment = path3.match(/(\/?([^\/]*))/)[0];
               output += segment;
-              path2 = path2.substring(segment.length);
+              path3 = path3.substring(segment.length);
             }
           }
           return output;
@@ -39160,10 +39160,10 @@ var require_turndown_cjs = __commonJS({
     }
     var root = typeof window !== "undefined" ? window : {};
     function canParseHTMLNatively() {
-      var Parser2 = root.DOMParser;
+      var Parser3 = root.DOMParser;
       var canParse = false;
       try {
-        if (new Parser2().parseFromString("", "text/html")) {
+        if (new Parser3().parseFromString("", "text/html")) {
           canParse = true;
         }
       } catch (e) {
@@ -39171,15 +39171,15 @@ var require_turndown_cjs = __commonJS({
       return canParse;
     }
     function createHTMLParser() {
-      var Parser2 = function() {
+      var Parser3 = function() {
       };
       {
         var domino = require_lib2();
-        Parser2.prototype.parseFromString = function(string3) {
+        Parser3.prototype.parseFromString = function(string3) {
           return domino.createDocument(string3);
         };
       }
-      return Parser2;
+      return Parser3;
     }
     var HTMLParser = canParseHTMLNatively() ? root.DOMParser : createHTMLParser();
     function RootNode(input, options) {
@@ -39667,10 +39667,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path2) {
-  if (!path2)
+function getElementAtPath(obj, path3) {
+  if (!path3)
     return obj;
-  return path2.reduce((acc, key) => acc?.[key], obj);
+  return path3.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -40010,11 +40010,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path2, issues) {
+function prefixIssues(path3, issues) {
   return issues.map((iss) => {
     var _a5;
     (_a5 = iss).path ?? (_a5.path = []);
-    iss.path.unshift(path2);
+    iss.path.unshift(path3);
     return iss;
   });
 }
@@ -40472,16 +40472,16 @@ function flattenError(error3, mapper = (issue2) => issue2.message) {
 }
 function formatError(error3, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error4, path2 = []) => {
+  const processError = (error4, path3 = []) => {
     for (const issue2 of error4.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path2, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       } else {
-        const fullpath = [...path2, ...issue2.path];
+        const fullpath = [...path3, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -49279,7 +49279,7 @@ var package_default = {
   dependencies: {
     "@modelcontextprotocol/sdk": "^1.0.0",
     "js-yaml": "^5.4.1",
-    mailparser: "^3.9.3",
+    mailparser: "^3.15.9",
     turndown: "^7.2.2"
   },
   devDependencies: {
@@ -49542,9 +49542,9 @@ function createHelperQueue(launch) {
 
 // ../lib/helper-completion.js
 import { readFileSync } from "node:fs";
-function readHelperCompletion(path2) {
+function readHelperCompletion(path3) {
   try {
-    const text = readFileSync(path2, "utf8").trim();
+    const text = readFileSync(path3, "utf8").trim();
     if (!/^\d{1,3}$/.test(text)) return null;
     const code = Number(text);
     return code <= 255 ? code : null;
@@ -49552,10 +49552,10 @@ function readHelperCompletion(path2) {
     return null;
   }
 }
-async function waitForHelperCompletion(path2, timeoutMs, isCancelled = () => false, pollMs = 50) {
+async function waitForHelperCompletion(path3, timeoutMs, isCancelled = () => false, pollMs = 50) {
   const deadline = Date.now() + timeoutMs;
   while (!isCancelled()) {
-    const code = readHelperCompletion(path2);
+    const code = readHelperCompletion(path3);
     if (code !== null) return code;
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
@@ -55049,7 +55049,7 @@ function formatAttributes(attributes, opts) {
   var _a5;
   if (!attributes)
     return;
-  const encode6 = ((_a5 = opts.encodeEntities) !== null && _a5 !== void 0 ? _a5 : opts.decodeEntities) === false ? replaceQuotes : opts.xmlMode || opts.encodeEntities !== "utf8" ? encodeXML : escapeAttribute;
+  const encode8 = ((_a5 = opts.encodeEntities) !== null && _a5 !== void 0 ? _a5 : opts.decodeEntities) === false ? replaceQuotes : opts.xmlMode || opts.encodeEntities !== "utf8" ? encodeXML : escapeAttribute;
   return Object.keys(attributes).map((key) => {
     var _a6, _b;
     const value = (_a6 = attributes[key]) !== null && _a6 !== void 0 ? _a6 : "";
@@ -55059,7 +55059,7 @@ function formatAttributes(attributes, opts) {
     if (!opts.emptyAttrs && !opts.xmlMode && value === "") {
       return key;
     }
-    return `${key}="${encode6(value)}"`;
+    return `${key}="${encode8(value)}"`;
   }).join(" ");
 }
 var singleTag = /* @__PURE__ */ new Set([
@@ -55659,8 +55659,8 @@ function trimCharacterEnd(str, char) {
 function unicodeEscape(str) {
   return str.replace(/[\s\S]/g, (c) => "\\u" + c.charCodeAt().toString(16).padStart(4, "0"));
 }
-function get(obj, path2) {
-  for (const key of path2) {
+function get(obj, path3) {
+  for (const key of path3) {
     if (!obj) {
       return void 0;
     }
@@ -56861,8 +56861,8 @@ function withBrackets(str, brackets) {
   const rbr = typeof brackets[1] === "string" ? brackets[1] : "]";
   return lbr + str + rbr;
 }
-function pathRewrite(path2, rewriter, baseUrl, metadata, elem) {
-  const modifiedPath = typeof rewriter === "function" ? rewriter(path2, metadata, elem) : path2;
+function pathRewrite(path3, rewriter, baseUrl, metadata, elem) {
+  const modifiedPath = typeof rewriter === "function" ? rewriter(path3, metadata, elem) : path3;
   return modifiedPath[0] === "/" && baseUrl ? trimCharacterEnd(baseUrl, "/") + modifiedPath : modifiedPath;
 }
 function formatImage(elem, walk, builder, formatOptions) {
@@ -57186,9 +57186,9 @@ function handleDeprecatedOptions(options) {
     options.selectors.push(...tagDefinitions);
     options.selectors = mergeDuplicatesPreferLast(options.selectors, ((s) => s.selector));
   }
-  function set(obj, path2, value) {
-    const valueKey = path2.pop();
-    for (const key of path2) {
+  function set(obj, path3, value) {
+    const valueKey = path3.pop();
+    for (const key of path3) {
       let nested = obj[key];
       if (!nested) {
         nested = {};
@@ -61197,7 +61197,7 @@ var REBuilder = class {
     return this.cache.text_separators ??= /[><\uff5c]/;
   }
   get_pseudo_letter() {
-    return this.cache.src_pseudo_letter ??= new RegExp(`(?:(?!${this.get_text_separators().source}|${this.src_ZPCc})${this.src_Any})`);
+    return this.cache.src_pseudo_letter ??= new RegExp(`(?:(?!${this.get_text_separators().source}|${this.src_ZPCc})(?:${this.src_Any}))`);
   }
   get_ipv4_addr() {
     return this.cache.src_ip4 ??= /* @__PURE__ */ new RegExp("(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])[.]){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])");
@@ -61226,7 +61226,7 @@ var REBuilder = class {
     return this.cache.src_path_terminator ??= new RegExp(`${this.src_ZPCc}|${this.get_text_separators().source}`);
   }
   get_path() {
-    return this.cache.src_path ??= new RegExp(`(?:[/?#](?:${this.nestedPairRE("[", "]")}|${this.nestedPairRE("(", ")")}|${this.nestedPairRE("{", "}")}|\\"(?:(?!${this.src_ZCc}|["]).){1,100}\\"|\\'(?:(?!${this.src_ZCc}|[']).){1,100}\\'|\\'(?=${this.get_pseudo_letter().source}|[-])|\\.{2,20}[:]?[a-zA-Z0-9%/&]|\\.(?!${this.src_ZCc}|[.]|$)|` + (this.opts["---"] ? "\\-(?!--(?:[^-]|$))(?:-{0,19})|" : "\\-{1,20}|") + `,(?!${this.src_ZCc}|$)|;(?!${this.src_ZCc}|$)|\\!{1,20}(?!${this.src_ZCc}|[!]|$)|\\?(?!${this.src_ZCc}|[?]|$)|` + this.get_path_extra().source + `[\\\\/:%@#&=_~*]|(?!${this.get_path_terminator().source}).){1,${this.opts.maxLength}}|\\/)?`);
+    return this.cache.src_path ??= new RegExp(`(?:[/?#](?:${this.nestedPairRE("[", "]")}|${this.nestedPairRE("(", ")")}|${this.nestedPairRE("{", "}")}|\\"(?:(?!${this.src_ZCc}|["]).){1,100}\\"|\\'(?:(?!${this.src_ZCc}|[']).){1,100}\\'|\\'(?=${this.get_pseudo_letter().source}|[-]|:[a-zA-Z0-9])|\\.{2,20}[:]?[a-zA-Z0-9%/&]|\\.(?!${this.src_ZCc}|[.)]|$)|` + (this.opts["---"] ? "\\-(?!--(?:[^-]|$))(?:-{0,19})|" : "\\-{1,20}|") + `,(?!${this.src_ZCc}|$)|;(?!${this.src_ZCc}|$)|\\!{1,20}(?!${this.src_ZCc}|[!]|$)|\\?(?!${this.src_ZCc}|[?]|$)|` + this.get_path_extra().source + `[\\\\/:%@#&=_~*]|(?!${this.get_path_terminator().source}).){1,${this.opts.maxLength}}|\\/)?`);
   }
   get_mail_name() {
     return this.cache.src_mail_name ??= /* @__PURE__ */ new RegExp("[-!#$%&'*+/=?^_`{|}~a-zA-Z0-9](?:[-!#$%&'*+/=?^_`{|}~a-zA-Z0-9]|[.](?=[-!#$%&'*+/=?^_`{|}~a-zA-Z0-9])){0,63}");
@@ -61244,13 +61244,13 @@ var REBuilder = class {
     return this.cache.src_domain_root ??= new RegExp("(?:" + this.get_xn().source + `|${this.get_pseudo_letter().source}{1,63})`);
   }
   get_domain() {
-    return this.cache.src_domain ??= new RegExp("(?:" + this.get_xn().source + `|(?:${this.get_pseudo_letter().source})|(?:${this.get_pseudo_letter().source}(?:-|${this.get_pseudo_letter().source}){0,61}${this.get_pseudo_letter().source}))`);
+    return this.cache.src_domain ??= new RegExp(`(?:(?:${this.get_pseudo_letter().source})|(?:${this.get_pseudo_letter().source}(?:-|${this.get_pseudo_letter().source}){0,61}${this.get_pseudo_letter().source}))`);
   }
   get_url_host_port() {
     return this.cache.url_host_port ??= new RegExp("(?:" + this.get_ipv6_url_host().source + `|(?:(?:(?:${this.get_domain().source})\\.){0,10}${this.get_domain().source}))` + this.get_port().source + this.get_host_terminator().source);
   }
-  get_fuzzy_url_host_port() {
-    return this.cache.fuzzy_url_host_port ??= new RegExp("(?:" + (this.opts.fuzzyIP ? this.get_ipv4_addr().source + "|" : "") + `(?:(?:(?:${this.get_domain().source})\\.){1,10}(?:${this.get_tld().source})))` + this.get_host_terminator().source);
+  get_fuzzy_url_host() {
+    return this.cache.fuzzy_url_host ??= new RegExp(`(?:(?:${this.get_domain().source})\\.){1,10}(?:${this.get_tld().source})` + this.get_host_terminator().source, "i");
   }
   get_mail_host() {
     return this.cache.src_mail_host ??= new RegExp("(?:" + this.get_ipv6_mail_host().source + `|(?:(?:(?:${this.get_domain().source})\\.){0,4}${this.get_domain().source}))` + this.get_host_terminator().source);
@@ -61264,8 +61264,20 @@ var REBuilder = class {
   get_fuzzy_mail_host_search() {
     return this.cache.mail_fuzzy_host_search ??= new RegExp(`@${this.get_fuzzy_mail_host().source}`, "ig");
   }
-  get_fuzzy_link_search() {
-    return this.cache.link_fuzzy_search ??= new RegExp(`(^|(?![.:/\\-_@])(?:[$+<=>^\`|\uFF5C]|${this.src_ZPCc}))(?:(?![$+<=>^\`|\uFF5C])${this.get_fuzzy_url_host_port().source}${this.get_path().source})`, "ig");
+  get_tld_search() {
+    return this.cache.tld_search ??= new RegExp(`\\.(?:${this.get_tld().source})` + this.get_host_terminator().source, "ig");
+  }
+  get_fuzzy_ipv4_search() {
+    return this.cache.fuzzy_ipv4_search ??= new RegExp(`(?:^|(?![.:/\\-_@])(?:[$+<=>^\`|\uFF5C]|${this.src_ZPCc}))(${this.get_ipv4_addr().source})` + this.get_host_terminator().source, "ig");
+  }
+  get_fuzzy_link_host_validator() {
+    return this.cache.fuzzy_link_host_validator ??= new RegExp(`(?![.:/\\-_@])(?:[$+<=>^\`|\uFF5C]|${this.src_ZPCc})((?![$+<=>^\`|\uFF5C])${this.get_fuzzy_url_host().source})$`, "i");
+  }
+  get_fuzzy_link_host_at_start_validator() {
+    return this.cache.fuzzy_link_host_at_start_validator ??= new RegExp(`(?:^|(?![.:/\\-_@])(?:[$+<=>^\`|\uFF5C]|${this.src_ZPCc}))((?![$+<=>^\`|\uFF5C])${this.get_fuzzy_url_host().source})$`, "i");
+  }
+  get_path_validator() {
+    return this.cache.path_validator ??= new RegExp(this.get_path().source, "iy");
   }
   get_http_validator() {
     return this.cache.http_validator ??= new RegExp("\\/\\/" + (this.opts.urlAuth ? this.get_auth().source : "") + this.get_url_host_port().source + this.get_path().source, "iy");
@@ -61304,15 +61316,11 @@ var defaultSchemas = {
   "ftp:": web_schema,
   "//": {
     validate: function(text, pos, self) {
+      if (pos >= 3 && (text[pos - 3] === ":" || text[pos - 3] === "/")) return 0;
       const re = self.re.get_relative_proto_validator();
       re.lastIndex = pos;
       const m = re.exec(text);
-      if (m) {
-        if (pos >= 3 && text[pos - 3] === ":") return 0;
-        if (pos >= 3 && text[pos - 3] === "/") return 0;
-        return m[0].length;
-      }
-      return 0;
+      return m ? m[0].length : 0;
     },
     normalize: (match2, self) => self.normalize(match2)
   },
@@ -61473,9 +61481,12 @@ var LinkifyIt = class {
     re.lastIndex = 0;
     while ((m = re.exec(text)) !== null) if (this.testSchemaAt(text, m[2], re.lastIndex)) return true;
     if (this.__opts__.fuzzyLink && this.__schemas__["http:"]) {
-      re = this.re.get_fuzzy_link_search();
-      re.lastIndex = 0;
-      if (re.exec(text) !== null) return true;
+      if (this.__opts__.fuzzyIP) {
+        re = this.re.get_fuzzy_ipv4_search();
+        re.lastIndex = 0;
+        if (re.test(text)) return true;
+      }
+      if (this.findFuzzyLinkHost(text, 0)) return true;
     }
     if (this.__opts__.fuzzyEmail && this.__schemas__["mailto:"]) {
       if (text.indexOf("@") >= 0) {
@@ -61489,6 +61500,28 @@ var LinkifyIt = class {
       }
     }
     return false;
+  }
+  findFuzzyLinkHost(text, pos) {
+    const re = this.re.get_tld_search();
+    re.lastIndex = pos;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      let start = Math.max(0, pos - 2, m.index - 64);
+      if (start > 0 && text.charCodeAt(start) >= 56320 && text.charCodeAt(start) <= 57343 && text.charCodeAt(start - 1) >= 55296 && text.charCodeAt(start - 1) <= 56319) start--;
+      const host = (start === 0 ? this.re.get_fuzzy_link_host_at_start_validator() : this.re.get_fuzzy_link_host_validator()).exec(text.slice(start, re.lastIndex));
+      if (!host) continue;
+      const index = re.lastIndex - host[1].length;
+      if (index < pos) continue;
+      if (this.__opts__["---"] && text[re.lastIndex] === "-") {
+        const fullHost = this.re.get_fuzzy_url_host().exec(text.slice(index));
+        if (fullHost && fullHost[0].length > host[1].length) continue;
+      }
+      return {
+        schema: "",
+        index,
+        lastIndex: re.lastIndex
+      };
+    }
   }
   /**
   * Similar to {@link LinkifyIt.test} but checks only specific protocol tail exactly
@@ -61511,21 +61544,24 @@ var LinkifyIt = class {
   match(text) {
     const result = [];
     const schemaRe = this.re.get_schema_search();
-    let fuzzyLinkRe;
+    let fuzzyIPRe;
     let mailHostRe;
     let mailNameRe;
+    let fuzzyDomainCandidate;
+    let fuzzyIPCandidate;
     let fuzzyLinkCandidate;
     let fuzzyEmailCandidate;
     let schemaPrefix;
     let schemaDone = false;
-    let fuzzyLinkDone = false;
+    let fuzzyDomainDone = !this.__opts__.fuzzyLink || !this.__schemas__["http:"];
+    let fuzzyIPDone = fuzzyDomainDone || !this.__opts__.fuzzyIP;
     let fuzzyEmailDone = false;
     let pos = 0;
     if (!text.length) return null;
     schemaRe.lastIndex = 0;
-    if (this.__opts__.fuzzyLink && this.__schemas__["http:"]) {
-      fuzzyLinkRe = this.re.get_fuzzy_link_search();
-      fuzzyLinkRe.lastIndex = 0;
+    if (!fuzzyIPDone) {
+      fuzzyIPRe = this.re.get_fuzzy_ipv4_search();
+      fuzzyIPRe.lastIndex = 0;
     }
     if (this.__opts__.fuzzyEmail && this.__schemas__["mailto:"]) {
       mailHostRe = this.re.get_fuzzy_mail_host_search();
@@ -61554,26 +61590,33 @@ var LinkifyIt = class {
           if (mailHostRe.lastIndex < scanFrom) mailHostRe.lastIndex = scanFrom;
         }
       }
-      if (fuzzyLinkRe && !fuzzyLinkDone && (!fuzzyLinkCandidate || fuzzyLinkCandidate.index < pos)) {
-        if (fuzzyLinkRe.lastIndex < scanFrom) fuzzyLinkRe.lastIndex = scanFrom;
-        for (; ; ) {
-          const m = fuzzyLinkRe.exec(text);
-          if (!m) {
-            fuzzyLinkDone = true;
-            fuzzyLinkCandidate = void 0;
-            break;
-          }
-          fuzzyLinkCandidate = {
-            schema: "",
-            index: m.index + m[1].length,
-            lastIndex: m.index + m[0].length
-          };
-          if (fuzzyLinkCandidate.index >= pos) break;
-          if (fuzzyLinkRe.lastIndex < scanFrom) fuzzyLinkRe.lastIndex = scanFrom;
+      if ((!fuzzyDomainDone || !fuzzyIPDone) && (!fuzzyLinkCandidate || fuzzyLinkCandidate.index < pos)) {
+        if (!fuzzyDomainDone && (!fuzzyDomainCandidate || fuzzyDomainCandidate.index < pos)) {
+          fuzzyDomainCandidate = this.findFuzzyLinkHost(text, pos);
+          if (!fuzzyDomainCandidate) fuzzyDomainDone = true;
         }
+        if (fuzzyIPRe && !fuzzyIPDone && (!fuzzyIPCandidate || fuzzyIPCandidate.index < pos)) {
+          if (fuzzyIPRe.lastIndex < pos - 2) fuzzyIPRe.lastIndex = pos - 2;
+          for (; ; ) {
+            const m = fuzzyIPRe.exec(text);
+            if (!m) {
+              fuzzyIPDone = true;
+              fuzzyIPCandidate = void 0;
+              break;
+            }
+            fuzzyIPCandidate = {
+              schema: "",
+              index: fuzzyIPRe.lastIndex - m[1].length,
+              lastIndex: fuzzyIPRe.lastIndex
+            };
+            if (fuzzyIPCandidate.index >= pos) break;
+          }
+        }
+        fuzzyLinkCandidate = fuzzyDomainCandidate;
+        if (fuzzyIPCandidate && (!fuzzyLinkCandidate || fuzzyIPCandidate.index <= fuzzyLinkCandidate.index)) fuzzyLinkCandidate = fuzzyIPCandidate;
       }
       let fuzzyCandidate = fuzzyEmailCandidate;
-      if (!fuzzyCandidate || fuzzyLinkCandidate && (fuzzyLinkCandidate.index < fuzzyCandidate.index || fuzzyLinkCandidate.index === fuzzyCandidate.index && fuzzyLinkCandidate.lastIndex > fuzzyCandidate.lastIndex)) fuzzyCandidate = fuzzyLinkCandidate;
+      if (!fuzzyCandidate || fuzzyLinkCandidate && fuzzyLinkCandidate.index < fuzzyCandidate.index) fuzzyCandidate = fuzzyLinkCandidate;
       let schemaCandidate;
       if (!schemaDone) for (; ; ) {
         if (!schemaPrefix) {
@@ -61608,6 +61651,16 @@ var LinkifyIt = class {
       }
       let candidate = schemaCandidate;
       if (!candidate || fuzzyEmailCandidate && (fuzzyEmailCandidate.index < candidate.index || fuzzyEmailCandidate.index === candidate.index && fuzzyEmailCandidate.lastIndex > candidate.lastIndex)) candidate = fuzzyEmailCandidate;
+      if (fuzzyLinkCandidate && (!candidate || fuzzyLinkCandidate.index <= candidate.index)) {
+        const pathRe = this.re.get_path_validator();
+        pathRe.lastIndex = fuzzyLinkCandidate.lastIndex;
+        const path3 = pathRe.exec(text);
+        fuzzyLinkCandidate = {
+          schema: "",
+          index: fuzzyLinkCandidate.index,
+          lastIndex: path3 ? pathRe.lastIndex : fuzzyLinkCandidate.lastIndex
+        };
+      }
       if (!candidate || fuzzyLinkCandidate && (fuzzyLinkCandidate.index < candidate.index || fuzzyLinkCandidate.index === candidate.index && fuzzyLinkCandidate.lastIndex > candidate.lastIndex)) candidate = fuzzyLinkCandidate;
       if (!candidate) break;
       if (candidate === fuzzyEmailCandidate) fuzzyEmailCandidate = void 0;
@@ -61672,905 +61725,612 @@ var LinkifyIt = class {
   }
 };
 
-// ../node_modules/nodemailer/dist/esm/addressparser/index.js
-var TOKEN_OPERATOR = 1;
-var TOKEN_NO_BREAK = 2;
-var TOKEN_DIRTY = 4;
-var TOKEN_ESCAPES = 8;
-var TOKEN_STARTS_ESCAPED = 16;
-var TokenList = class {
-  constructor(str) {
-    this.str = str;
-    this.slots = new Int32Array(48);
-    this.length = 0;
-    this.cleaned = /* @__PURE__ */ new Map();
+// ../node_modules/nodemailer/dist/esm/base64/index.js
+import { Transform as Transform4 } from "node:stream";
+
+// ../node_modules/nodemailer/dist/esm/qp/index.js
+import { Transform as Transform5 } from "node:stream";
+var QP_RANGES = [
+  [9],
+  // <TAB>
+  [10],
+  // <LF>
+  [13],
+  // <CR>
+  [32, 60],
+  // <SP>!"#$%&'()*+,-./0123456789:;
+  [62, 126]
+  // >?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}
+];
+var QP_LITERAL2 = new Uint8Array(256);
+for (let i = 0; i < 256; i++) {
+  QP_LITERAL2[i] = checkRanges(i, QP_RANGES) ? 1 : 0;
+}
+var HEX_DIGITS2 = Buffer.from("0123456789ABCDEF", "latin1");
+function checkRanges(nr, ranges) {
+  for (let i = ranges.length - 1; i >= 0; i--) {
+    const range = ranges[i];
+    if (!range.length) {
+      continue;
+    }
+    if (range.length === 1 && nr === range[0]) {
+      return true;
+    }
+    if (range.length === 2 && nr >= range[0] && nr <= range[1]) {
+      return true;
+    }
   }
-  /**
-   * Appends a token
-   *
-   * @param kind Kind and flags of the token
-   * @param start Offset of its first character
-   * @param end Offset just past its last character
-   * @return Index of the token
-   */
-  push(kind, start, end) {
-    if ((this.length + 1) * 3 > this.slots.length) {
+  return false;
+}
+var ENCODE_SLICE_SIZE2 = 64 * 1024;
+
+// ../node_modules/nodemailer/dist/esm/mime-funcs/mime-types.js
+import path from "node:path";
+
+// ../node_modules/nodemailer/dist/esm/mime-funcs/index.js
+function quoteString(value) {
+  return '"' + (value || "").toString().replace(/["\\]/g, "\\$&") + '"';
+}
+
+// ../node_modules/nodemailer/dist/esm/addressparser/parser.js
+var ATOM = 1;
+var QUOTED = 2;
+var LITERAL = 3;
+var ODD = 4;
+var BAD = 5;
+var GAP_WSP = 1;
+var GAP_COMMENT = 2;
+var GAP_HARD = 4;
+var AT = 64;
+var DOT = 46;
+var LT = 60;
+var GT = 62;
+var COMMA = 44;
+var COLON = 58;
+var SEMICOLON = 59;
+var SPECIALS = '()<>[]:;@\\,."';
+var ODD_CHAR = /[\s\u0080-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
+var LITERAL_CHAR = /[A-Za-z0-9.:-]/;
+var DOT_ATOM = /^[^\s"(),.:;<>@[\\\]\x00-\x1f\x7f]+(?:\.[^\s"(),.:;<>@[\\\]\x00-\x1f\x7f]+)*$/;
+function isDotAtom(text) {
+  return DOT_ATOM.test(text) && !ODD_CHAR.test(text);
+}
+var Tokens = class {
+  constructor(str) {
+    this.count = 0;
+    this.slots = new Int32Array(32);
+    this.comments = [];
+    this.str = str;
+  }
+  push(kind, start, end, gap) {
+    const at = this.count * 4;
+    if (at + 4 > this.slots.length) {
       const grown = new Int32Array(this.slots.length * 2);
       grown.set(this.slots);
       this.slots = grown;
     }
-    const at = this.length * 3;
     this.slots[at] = kind;
     this.slots[at + 1] = start;
     this.slots[at + 2] = end;
-    return this.length++;
+    this.slots[at + 3] = gap;
+    this.count++;
   }
-  /**
-   * Offset of the first character of a token that is part of its value. A text run that is
-   * no plain slice of the field still spans the whitespace and control characters its value
-   * is trimmed of.
-   */
-  contentStart(index) {
-    let start = this.slots[index * 3 + 1];
-    const end = this.slots[index * 3 + 2];
-    while (start < end && _isDroppedCode(this.str.charCodeAt(start))) {
-      start++;
-    }
-    return start;
+  kind(i) {
+    return i < this.count ? this.slots[i * 4] : 0;
   }
-  /**
-   * Offset just past the last character of a token that is part of its value
-   */
-  contentEnd(index) {
-    const start = this.slots[index * 3 + 1];
-    let end = this.slots[index * 3 + 2];
-    while (end > start && _isDroppedCode(this.str.charCodeAt(end - 1))) {
-      end--;
-    }
-    return end;
+  start(i) {
+    return this.slots[i * 4 + 1];
   }
-  /**
-   * The character of an operator token, an empty string for a text run
-   */
-  operatorAt(index) {
-    const at = index * 3;
-    return this.slots[at] & TOKEN_OPERATOR ? this.str.charAt(this.slots[at + 1]) : "";
+  end(i) {
+    return this.slots[i * 4 + 2];
   }
-  /**
-   * Whether a token is an operator
-   */
-  isOperator(index) {
-    return (this.slots[index * 3] & TOKEN_OPERATOR) !== 0;
+  gap(i) {
+    return this.slots[i * 4 + 3];
   }
-  /**
-   * Whether the next character continues the run of a token without whitespace in between
-   */
-  noBreak(index) {
-    return (this.slots[index * 3] & TOKEN_NO_BREAK) !== 0;
-  }
-  /**
-   * Value of a token
-   */
-  value(index) {
-    const cleaned = this.cleaned.get(index);
-    if (cleaned !== void 0) {
-      return cleaned;
-    }
-    return this.str.slice(this.slots[index * 3 + 1], this.slots[index * 3 + 2]);
+  text(i) {
+    return this.str.slice(this.start(i), this.end(i));
   }
 };
-var DOMAIN_LITERAL_TAIL = /@(\[[^[\]\\]*\])$/;
-function _domainAt(address) {
-  const literal3 = address.charAt(address.length - 1) === "]" ? DOMAIN_LITERAL_TAIL.exec(address) : null;
-  return literal3 ? address.length - literal3[1].length - 1 : address.lastIndexOf("@");
-}
-function _quoteLocalPart(address) {
-  const lastAt = _domainAt(address);
-  if (lastAt < 0) {
-    return address;
+function foldLength(str, i) {
+  if (str.charCodeAt(i) === 13 && str.charCodeAt(i + 1) !== 10) {
+    return 0;
   }
-  const user = address.substr(0, lastAt);
-  if (/^[^\s"(),:;<>@[\\\]]+$/.test(user) || /^"(?:[^"\\]|\\[\s\S])*"$/.test(user)) {
-    return address;
-  }
-  return '"' + user.replace(/["\\]/g, "\\$&") + '"@' + address.substr(lastAt + 1);
+  const next = str.charCodeAt(i) === 13 ? i + 2 : i + 1;
+  const code = str.charCodeAt(next);
+  return code === 32 || code === 9 ? next - i : 0;
 }
-var HAS_WHITESPACE = /\s/;
-var QUOTED_LOCAL_ADDR = /^("(?:[^"\\]|\\[\s\S])*"@\S+)(?:\s+([\s\S]+))?$/;
-var ADDR_SPEC = /^[^@\s]+@[^@\s]+$/;
-var LITERAL_ADDR_SPEC = /^[^@\s]+@\[[^[\]\\\s]*\]$/;
-var QUOTED_LOCAL_DOMAIN = /^@(?:[^@\s"]+|\[[^[\]\\\s]*\])$/;
-function _isAddrSpec(value) {
-  return ADDR_SPEC.test(value) || LITERAL_ADDR_SPEC.test(value);
-}
-var LOOSE_ADDR_SPEC = /^[^@\s]+@\S+$/;
-var LOOSE_TEXT_ADDR = /\s*\b[^@\s]+@[^\s]+\b\s*/y;
-function _isSpaceCode(code) {
-  return code === 32 || code >= 9 && code <= 13 || code === 160 || code === 5760 || code >= 8192 && code <= 8202 || code === 8232 || code === 8233 || code === 8239 || code === 8287 || code === 12288 || code === 65279;
-}
-function _isFoldingSpaceCode(code) {
-  return code === 32 || code === 9 || code === 13 || code === 10;
-}
-function _isFoldingGap(str, from, to) {
-  for (let i = from; i < to; i++) {
-    if (!_isFoldingSpaceCode(str.charCodeAt(i))) {
-      return false;
-    }
-  }
-  return true;
-}
-function _isDroppedCode(code) {
-  return code < 32 || code === 127 || _isSpaceCode(code);
-}
-function _isWordCode(code) {
-  return code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122 || code === 95;
-}
-function _isBoundary(text, at) {
-  return _isWordCode(text.charCodeAt(at - 1)) !== _isWordCode(text.charCodeAt(at));
-}
-function _indexOfAt(text, from, to) {
-  for (let i = from; i < to; i++) {
-    if (text.charCodeAt(i) === 64) {
-      return i;
+function skipDelimited(str, i) {
+  const quoted = str.charCodeAt(i) === 34;
+  let depth = 1;
+  for (i++; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code === 92) {
+      i++;
+    } else if (quoted ? code === 34 : code === 41) {
+      if (!--depth) {
+        return i + 1;
+      }
+    } else if (!quoted && code === 40) {
+      depth++;
     }
   }
   return -1;
 }
-var LEADING_QUOTED_STRING = /^"(?:[^"\\]|\\[\s\S])*"/;
-function _joinAtSpacing(value, at) {
-  if (at < 0) {
-    return value;
-  }
-  let start = at;
-  while (start > 0 && _isSpaceCode(value.charCodeAt(start - 1))) {
-    start--;
-  }
-  let end = at + 1;
-  while (end < value.length && _isSpaceCode(value.charCodeAt(end))) {
-    end++;
-  }
-  const joined = start === at && end === at + 1 ? value : value.slice(0, start) + "@" + value.slice(end);
-  return _joinDomainDotSpacing(joined, start);
-}
-var ASCII_ATEXT = new Uint8Array(128);
-for (let code = 33; code < 127; code++) {
-  ASCII_ATEXT[code] = '()<>[]:;@\\,."'.indexOf(String.fromCharCode(code)) < 0 ? 1 : 0;
-}
-function _isAtextCode(code) {
-  return code < 128 ? ASCII_ATEXT[code] === 1 : !_isSpaceCode(code);
-}
-function _joinDomainDotSpacing(value, at) {
-  const len = value.length;
-  let pos = at + 1;
-  let spaced = false;
-  for (; ; ) {
-    const labelStart = pos;
-    while (pos < len && _isAtextCode(value.charCodeAt(pos))) {
-      pos++;
+function skipLiteral(str, i) {
+  const inner = (at) => {
+    while (str[at] === " " || str[at] === "	") {
+      at++;
     }
-    if (pos === labelStart) {
-      break;
-    }
-    let next = pos;
-    while (next < len && _isFoldingSpaceCode(value.charCodeAt(next))) {
-      next++;
-    }
-    if (value.charCodeAt(next) !== 46) {
-      break;
-    }
-    next++;
-    while (next < len && _isFoldingSpaceCode(value.charCodeAt(next))) {
-      next++;
-    }
-    if (next >= len || !_isAtextCode(value.charCodeAt(next))) {
-      break;
-    }
-    spaced = spaced || next !== pos + 1;
-    pos = next;
-  }
-  if (!spaced) {
-    return value;
-  }
-  let domain = "";
-  for (let k = at + 1; k < pos; k++) {
-    if (!_isFoldingSpaceCode(value.charCodeAt(k))) {
-      domain += value.charAt(k);
-    }
-  }
-  return value.slice(0, at + 1) + domain + value.slice(pos);
-}
-function _collapseAtSpacing(value) {
-  const quoted = LEADING_QUOTED_STRING.exec(value);
-  if (quoted) {
-    let at2 = quoted[0].length;
-    while (at2 < value.length && _isSpaceCode(value.charCodeAt(at2))) {
-      at2++;
-    }
-    if (value.charAt(at2) === "@" && value.indexOf("@", at2 + 1) < 0) {
-      return _joinAtSpacing(value, at2);
-    }
-  }
-  const at = value.indexOf("@");
-  if (at < 0 || value.indexOf("@", at + 1) >= 0 || value.lastIndexOf('"') > at) {
-    return value;
-  }
-  return _joinAtSpacing(value, at);
-}
-function _looseAddressStart(text) {
-  const len = text.length;
-  let pos = 0;
-  while (pos < len) {
-    while (pos < len && _isSpaceCode(text.charCodeAt(pos))) {
-      pos++;
-    }
-    if (pos >= len) {
-      break;
-    }
-    const runStart = pos;
-    let runEnd = pos;
-    while (runEnd < len && !_isSpaceCode(text.charCodeAt(runEnd))) {
-      runEnd++;
-    }
-    let at = _indexOfAt(text, runStart, runEnd);
-    if (at >= 0) {
-      let lastBoundary = -1;
-      for (let k = runEnd; k > runStart; k--) {
-        if (_isBoundary(text, k)) {
-          lastBoundary = k;
-          break;
-        }
-      }
-      let atomStart = runStart;
-      while (lastBoundary >= 0 && at >= 0) {
-        if (at > atomStart && runEnd > at + 1 && lastBoundary > at + 1) {
-          for (let start = atomStart; start < at; start++) {
-            if (_isBoundary(text, start)) {
-              if (start > runStart) {
-                return start;
-              }
-              let padded = runStart;
-              while (padded > 0 && _isSpaceCode(text.charCodeAt(padded - 1))) {
-                padded--;
-              }
-              return padded;
-            }
-          }
-        }
-        atomStart = at + 1;
-        at = _indexOfAt(text, atomStart, runEnd);
-      }
-    }
-    pos = runEnd;
-  }
-  return -1;
-}
-function _recoverAddrSpec(data) {
-  data.address = _collapseAtSpacing(data.address);
-  if (!HAS_WHITESPACE.test(data.address)) {
-    return;
-  }
-  let address;
-  let rest;
-  const quoted = data.address.match(QUOTED_LOCAL_ADDR);
-  if (quoted) {
-    if (!quoted[2]) {
-      return;
-    }
-    address = quoted[1];
-    rest = [quoted[2]];
-  } else {
-    if (data.address.indexOf('"') >= 0) {
-      return;
-    }
-    const parts = data.address.split(/\s+/);
-    let addrIndex = parts.findIndex(_isAddrSpec);
-    if (addrIndex < 0) {
-      addrIndex = parts.findIndex((part) => LOOSE_ADDR_SPEC.test(part));
-    }
-    if (addrIndex < 0) {
-      return;
-    }
-    address = parts.splice(addrIndex, 1)[0];
-    rest = parts;
-  }
-  data.address = address;
-  data.text = [data.text].concat(rest).filter((part) => part).join(" ");
-}
-function _stripAddressComments(address) {
-  const comments = [];
-  let result = "";
-  let comment = "";
-  let depth = 0;
-  let closer = "";
-  let lastChar = "";
-  let pendingSpace = false;
-  let firstChar = "";
-  let quoteSeen = false;
-  let routeEnd = -1;
-  for (let i = 0, len = address.length; i < len; i++) {
-    const chr = address.charAt(i);
-    if (depth) {
-      if (chr === "\\" && i < len - 1) {
-        comment += address.charAt(++i);
-      } else if (chr === "(") {
-        depth++;
-        comment += chr;
-      } else if (chr === ")" && !--depth) {
-        comments.push(comment.trim());
-        comment = "";
-        pendingSpace = lastChar !== "@";
-      } else {
-        comment += chr;
-      }
-      continue;
-    }
-    if (pendingSpace && chr !== "(") {
-      pendingSpace = false;
-      if (chr !== "@" && chr !== "<" && !_isSpaceCode(address.charCodeAt(i))) {
-        result += " ";
-        lastChar = " ";
-      }
-    }
-    if (closer) {
-      if (chr === "\\" && closer === '"' && i < len - 1) {
-        result += chr + address.charAt(++i);
-        lastChar = address.charAt(i);
-        continue;
-      }
-      if (chr === closer) {
-        closer = "";
-      }
-    } else if (chr === '"') {
-      closer = '"';
-      quoteSeen = true;
-    } else if (chr === ":" && routeEnd < 0 && firstChar === "@" && !quoteSeen) {
-      routeEnd = result.length + 1;
-    } else if (chr === "[") {
-      closer = "]";
-    } else if (chr === "(") {
-      depth = 1;
-      continue;
-    } else if (chr === "<") {
-      result = "";
-      lastChar = "";
-      comments.length = 0;
-      firstChar = "";
-      quoteSeen = false;
-      routeEnd = -1;
-      continue;
-    }
-    result += chr;
-    lastChar = chr;
-    if (!firstChar && !_isSpaceCode(address.charCodeAt(i))) {
-      firstChar = chr;
-    }
-  }
-  if (routeEnd >= 0 && result.indexOf("@", routeEnd) >= 0) {
-    result = result.slice(routeEnd);
-  }
-  if (depth) {
-    comments.push(comment.trim());
-  }
-  return { address: result.trim(), comments: comments.filter((text) => text) };
-}
-function _collectAddressParts(tokens, from, to) {
-  let state = "text";
-  const data = {
-    address: [],
-    comment: [],
-    text: [],
-    textWasQuoted: [],
-    quotedLocalAt: []
+    return at;
   };
-  let insideQuotes = false;
-  let lastTextPureQuoted = false;
-  let lastTextHasAt = false;
-  let lastTextOpen = false;
-  let gapFrom = 0;
-  let gapsFolding = true;
-  const lastChars = { address: "", comment: "", text: "" };
+  const from = inner(i + 1);
+  let to = from;
+  while (to < str.length && LITERAL_CHAR.test(str[to])) {
+    to++;
+  }
+  const close = inner(to);
+  return to > from && str[close] === "]" ? close + 1 : -1;
+}
+function hasHardBreak(str, from, to) {
   for (let i = from; i < to; i++) {
-    const value = tokens.value(i);
-    const prevOperator = i > from ? tokens.operatorAt(i - 1) : "";
-    const prevNoBreak = i > from && tokens.noBreak(i - 1);
-    if (tokens.isOperator(i)) {
-      switch (value) {
-        case "<":
-          state = "address";
-          insideQuotes = false;
-          lastTextOpen = false;
-          break;
-        case "(":
-          state = "comment";
-          insideQuotes = false;
-          gapsFolding = gapsFolding && _isFoldingGap(tokens.str, gapFrom, tokens.contentStart(i));
-          break;
-        case '"':
-          insideQuotes = !insideQuotes;
-          state = "text";
-          lastTextOpen = false;
-          break;
-        default:
-          state = "text";
-          insideQuotes = false;
-          if (value !== ")") {
-            lastTextOpen = false;
-          } else {
-            gapFrom = tokens.contentEnd(i);
-          }
-          break;
+    const code = str.charCodeAt(i);
+    if (code === 13 || code === 10) {
+      const fold = foldLength(str, i);
+      if (!fold) {
+        return true;
       }
-    } else {
-      const opensAfterEmptyQuotedString = prevOperator === '"' && prevNoBreak && i > from + 1 && tokens.operatorAt(i - 2) === '"';
-      const parts = data[state];
-      const secondAt = lastTextHasAt && prevOperator === ")" && value.indexOf("@") >= 0;
-      const joinsDomain = !secondAt && lastTextOpen && lastTextHasAt && prevOperator === ")" && (lastChars.text === "." || value.charAt(0) === ".") && gapsFolding && _isFoldingGap(tokens.str, gapFrom, tokens.contentStart(i));
-      const joins = joinsDomain || !secondAt && prevNoBreak && parts.length > 0 && (prevOperator !== ")" || lastChars[state] === "@" || value.charAt(0) === "@");
-      if (joins) {
-        const last = data[state].length - 1;
-        if (state === "text" && !insideQuotes) {
-          if (lastTextPureQuoted && value.charAt(0) === "@") {
-            data.quotedLocalAt[last] = data.text[last].length;
-          }
-          lastTextPureQuoted = false;
-        }
-        data[state][last] += value;
-        lastChars[state] = value.charAt(value.length - 1);
-        if (state === "text" && insideQuotes) {
-          data.textWasQuoted[last] = true;
-        }
-      } else {
-        data[state].push(value);
-        lastChars[state] = value.charAt(value.length - 1);
-        if (state === "text") {
-          data.textWasQuoted.push(insideQuotes || opensAfterEmptyQuotedString);
-          data.quotedLocalAt.push(opensAfterEmptyQuotedString && value.charAt(0) === "@" ? 0 : -1);
-          lastTextPureQuoted = insideQuotes;
-        }
-      }
-      if (state === "text") {
-        lastTextHasAt = joins && lastTextHasAt || !insideQuotes && value.indexOf("@") >= 0;
-        lastTextOpen = true;
-        gapFrom = tokens.contentEnd(i);
-        gapsFolding = true;
-      }
+      i += fold - 1;
+    } else if (code < 32 && code !== 9 || code === 127) {
+      return true;
     }
   }
-  let textFromComment = false;
-  if (!data.text.length && data.comment.length) {
-    data.text = data.comment;
-    data.comment = [];
-    textFromComment = true;
-  }
-  return { data, textFromComment };
+  return false;
 }
-function _groupName(tokens, from, to) {
-  return _collectAddressParts(tokens, from, to).data.text.join(" ");
-}
-function _handleAddress(tokens, from, to) {
-  const collected = _collectAddressParts(tokens, from, to);
-  const data = collected.data;
-  let textFromComment = collected.textFromComment;
-  const addressComments = [];
-  const addressParts = [];
-  for (const part of data.address) {
-    const stripped = _stripAddressComments(part);
-    for (const comment of stripped.comments) {
-      addressComments.push(comment);
-    }
-    if (stripped.address) {
-      addressParts.push(stripped.address);
-    }
-  }
-  data.address = addressParts;
-  if (!data.address.length && data.text.length && !textFromComment) {
-    const candidates = data.text.map((part) => _collapseAtSpacing(part));
-    for (let i = 0; i < data.text.length; i++) {
-      const local = data.quotedLocalAt[i];
-      const quotedLocal = data.textWasQuoted[i] && local >= 0 && QUOTED_LOCAL_DOMAIN.test(data.text[i].slice(local)) ? _quoteLocalPart(data.text[i]) : "";
-      if (quotedLocal || !data.textWasQuoted[i] && _isAddrSpec(candidates[i])) {
-        data.address = [quotedLocal || candidates[i]];
-        data.text.splice(i, 1);
-        data.textWasQuoted.splice(i, 1);
-        data.quotedLocalAt.splice(i, 1);
-        break;
-      }
-    }
-    if (!data.address.length) {
-      let extracted = false;
-      for (let i = 0; i < data.text.length; i++) {
-        if (!data.textWasQuoted[i]) {
-          const part = candidates[i];
-          let remainder = data.text[i];
-          const at = _looseAddressStart(part);
-          if (at >= 0) {
-            LOOSE_TEXT_ADDR.lastIndex = at;
-            const match2 = LOOSE_TEXT_ADDR.exec(part);
-            if (match2) {
-              data.address = [match2[0].trim()];
-              extracted = true;
-              remainder = part.slice(0, at) + " " + part.slice(at + match2[0].length);
-            }
-          }
-          data.text[i] = remainder.trim();
-          if (extracted) {
-            break;
-          }
-        }
-      }
-    }
-  }
-  if (!data.text.length && data.comment.length) {
-    data.text = data.comment;
-    data.comment = [];
-  }
-  if (data.address.length > 1) {
-    data.text = data.text.concat(data.address.splice(1));
-  }
-  const addressFromQuotedText = !data.address.length && data.textWasQuoted.some((wasQuoted) => wasQuoted);
-  data.text = data.text.join(" ");
-  data.address = data.address.join(" ");
-  if (addressFromQuotedText && data.text.indexOf("@") >= 0) {
-    data.address = _quoteLocalPart(_joinAtSpacing(data.text, _domainAt(data.text)));
-    data.text = "";
-  }
-  _recoverAddrSpec(data);
-  if (!data.text && addressComments.length) {
-    data.text = addressComments.join(" ");
-    textFromComment = true;
-  }
-  const address = {
-    address: data.address || (textFromComment ? "" : data.text) || "",
-    name: data.text || data.address || ""
+function tokenize(str) {
+  const tokens = new Tokens(str);
+  const len = str.length;
+  let gap = 0;
+  let i = 0;
+  const push = (kind, end) => {
+    tokens.push(kind, i, end, gap);
+    gap = 0;
+    i = end;
   };
-  if (address.address === address.name) {
-    if (/@/.test(address.address || "")) {
-      address.name = "";
+  while (i < len) {
+    const code = str.charCodeAt(i);
+    if (code === 32 || code === 9) {
+      gap |= GAP_WSP;
+      i++;
+    } else if (code === 13 || code === 10) {
+      const fold = foldLength(str, i);
+      gap |= fold ? GAP_WSP : GAP_WSP | GAP_HARD;
+      i += fold || 1;
+    } else if (code < 32 || code === 127) {
+      gap |= GAP_HARD;
+      i++;
+    } else if (code === 40) {
+      const end = skipDelimited(str, i);
+      if (end < 0) {
+        push(BAD, len);
+      } else {
+        tokens.comments.push(tokens.count, i, end);
+        gap |= hasHardBreak(str, i, end) ? GAP_COMMENT | GAP_HARD : GAP_COMMENT;
+        i = end;
+      }
+    } else if (code === 34) {
+      const end = skipDelimited(str, i);
+      push(end < 0 ? BAD : QUOTED, end < 0 ? len : end);
+    } else if (code === 91 && tokens.count && tokens.kind(tokens.count - 1) === AT) {
+      const end = skipLiteral(str, i);
+      push(end < 0 ? code : LITERAL, end < 0 ? i + 1 : end);
+    } else if (SPECIALS.includes(str[i])) {
+      push(code, i + 1);
     } else {
-      address.address = "";
+      const odd = code >= 128 && ODD_CHAR.test(str[i]);
+      let end = i + 1;
+      while (end < len) {
+        const next = str.charCodeAt(end);
+        if (next <= 32 || next === 127 || SPECIALS.includes(str[end]) || (next >= 128 && ODD_CHAR.test(str[end])) !== odd) {
+          break;
+        }
+        end++;
+      }
+      push(odd ? ODD : ATOM, end);
     }
   }
-  return address;
+  return tokens;
 }
-var Tokenizer2 = class {
+function unquote(text) {
+  return text.slice(1, -1).replace(/\\([\s\S])/g, "$1").replace(/\r?\n(?=[ \t])/g, "").replace(/[\r\n]+/g, " ").replace(/[\x00-\x08\x0b-\x1f\x7f]+/g, "");
+}
+function collapse(text) {
+  return text.replace(/[\x00-\x08\x0e-\x1f\x7f]+/g, "").replace(/\s+/g, " ").trim();
+}
+function changesWhenMapped(spec) {
+  if (!/[^\x00-\x7f]/.test(spec.local + spec.domain)) {
+    return false;
+  }
+  const delimiters = (spec.local + spec.domain).replace(/[\x00-\x7f]+/g, "").normalize("NFKC");
+  const domain = spec.domain.normalize("NFKC").replace(new RegExp("\\p{Default_Ignorable_Code_Point}+", "gu"), "").replace(/\u3002/g, ".");
+  return /[\s"(),:;<>@[\\\]]/.test(delimiters) || /^\.|\.\.|\.$/.test(domain);
+}
+var Parser2 = class {
   constructor(str) {
-    this.str = (str || "").toString();
-    this.operatorCurrent = "";
-    this.operatorExpecting = "";
-    this.node = -1;
-    this.escaped = false;
-    this.inDomainLiteral = false;
-    this.afterAt = false;
-    this.inGroup = false;
-    this.innerQuoted = false;
-    this.innerComment = 0;
-    this.innerLiteral = false;
-    this.innerEscaped = false;
-    this.list = new TokenList(this.str);
-    this.operators = {
-      '"': '"',
-      "(": ")",
-      "<": ">",
-      ",": "",
-      // A group is read in the same pass as the rest of the list, so its ':' only marks
-      // where the name ends and its members are tokenized like any other address
-      ":": "",
-      // Semicolons are not a legal delimiter per the RFC2822 grammar other
-      // than for terminating a group, but they are also not valid for any
-      // other use in this context.  Given that some mail clients have
-      // historically allowed the semicolon as a delimiter equivalent to the
-      // comma in their UI, it makes sense to treat them the same as a comma
-      // when used outside of a group.
-      ";": ""
-    };
+    this.commentAt = 0;
+    this.tokens = tokenize(str);
   }
-  /**
-   * Tokenizes the original input string
-   *
-   * @return An array of operator|text tokens
-   */
-  tokenize() {
-    const str = this.str;
-    const len = str.length;
-    for (let i = 0; i < len; i++) {
-      this.checkChar(str.charAt(i), i);
-    }
-    this._closeText(len);
-    const list2 = this.list;
-    const slots = list2.slots;
-    let kept = 0;
-    for (let i = 0, count = list2.length; i < count; i++) {
-      const kind = slots[i * 3];
-      let start = slots[i * 3 + 1];
-      let end = slots[i * 3 + 2];
-      if (kind & TOKEN_DIRTY) {
-        const value = this._cleanValue(start, end, kind).trim();
-        if (!value) {
-          continue;
+  /** Gap in front of a token of a range, there is none past the end of it */
+  gapWithin(i, to) {
+    return i < to ? this.tokens.gap(i) : 0;
+  }
+  /** local-part = word *("." word), up to and with the '@'. Doubled and trailing dots are read over when all words are atoms */
+  localPart(i, to) {
+    const t = this.tokens;
+    const words = [];
+    let gaps = 0;
+    let quoted = false;
+    let doubledDots = false;
+    for (; ; ) {
+      const kind = i < to ? t.kind(i) : 0;
+      if (kind === ATOM || kind === QUOTED) {
+        if (kind === QUOTED && hasHardBreak(t.str, t.start(i), t.end(i))) {
+          return null;
         }
-        list2.cleaned.set(kept, value);
-      } else if (!(kind & TOKEN_OPERATOR)) {
-        while (start < end && _isSpaceCode(str.charCodeAt(start))) {
-          start++;
-        }
-        while (end > start && _isSpaceCode(str.charCodeAt(end - 1))) {
-          end--;
-        }
-        if (start === end) {
-          continue;
-        }
+        quoted = quoted || kind === QUOTED;
+        words.push(kind === QUOTED ? unquote(t.text(i)) : t.text(i));
+        gaps |= this.gapWithin(++i, to);
+      } else if (words.length && (kind === DOT || kind === AT)) {
+        words.push("");
+        doubledDots = true;
+      } else {
+        return null;
       }
-      slots[kept * 3] = kind;
-      slots[kept * 3 + 1] = start;
-      slots[kept * 3 + 2] = end;
-      kept++;
-    }
-    list2.length = kept;
-    return list2;
-  }
-  /**
-   * Ends the text run being collected, if there is one
-   *
-   * @param end Offset just past its last character
-   */
-  _closeText(end) {
-    if (this.node >= 0) {
-      this.list.slots[this.node * 3 + 2] = end;
-      this.node = -1;
+      const separator = i < to ? t.kind(i) : 0;
+      if (separator !== DOT && separator !== AT || doubledDots && quoted) {
+        return null;
+      }
+      gaps |= this.gapWithin(++i, to);
+      if (separator === AT) {
+        const local = words.join(".");
+        return { next: i, text: doubledDots || isDotAtom(local) ? local : quoteString(local), gaps, tolerated: doubledDots };
+      }
     }
   }
-  /**
-   * Rebuilds the value of a text run that is no plain slice of the field, applying the
-   * rules checkChar collects characters by: an escaping backslash is dropped, a line break
-   * reads as a space and any other control character is left out
-   *
-   * @param start Offset of the first character of the run
-   * @param end Offset just past its last character
-   * @param kind Kind and flags of the run
-   * @return Value of the run
-   */
-  _cleanValue(start, end, kind) {
-    const str = this.str;
-    const escapes = (kind & TOKEN_ESCAPES) !== 0;
-    let escaped = (kind & TOKEN_STARTS_ESCAPED) !== 0;
-    let value = "";
-    for (let i = start; i < end; i++) {
-      const chr = str.charAt(i);
-      if (escapes && !escaped && chr === "\\") {
-        escaped = true;
-        continue;
-      }
-      escaped = false;
-      if (chr === "\n") {
-        value += " ";
-      } else if (chr.charCodeAt(0) >= 33 || chr === " " || chr === "	") {
-        value += chr;
-      }
+  /** domain = domain-literal / atom *("." atom). A dot at the very end of the range is read over */
+  domain(i, to) {
+    const t = this.tokens;
+    if (i < to && t.kind(i) === LITERAL) {
+      return { next: i + 1, text: t.text(i).replace(/[ \t]+/g, ""), gaps: 0, tolerated: false };
     }
-    return value;
+    let text = "";
+    let gaps = 0;
+    while (i < to && t.kind(i) === ATOM) {
+      text += t.text(i++);
+      if (i >= to || t.kind(i) !== DOT) {
+        return { next: i, text, gaps, tolerated: false };
+      }
+      gaps |= t.gap(i);
+      if (i + 1 === to && !t.gap(i)) {
+        return { next: to, text, gaps, tolerated: true };
+      }
+      text += ".";
+      gaps |= this.gapWithin(++i, to);
+    }
+    return null;
   }
   /**
-   * Checks if a character is an operator or text and acts accordingly
-   *
-   * @param chr Character from the address field
-   * @param i Offset of the character in the field
+   * addr-spec = local-part "@" domain (RFC 5322 3.4.1), obs-local-part and obs-domain included.
+   * The one definition of an address: every form goes through here. null when it does not match.
    */
-  checkChar(chr, i) {
-    if (!this.escaped && !this.operatorExpecting) {
-      if (!this.inDomainLiteral && chr === "[" && this.afterAt) {
-        this.inDomainLiteral = true;
-      } else if (this.inDomainLiteral && (chr === "]" || chr === "," || chr === ";")) {
-        this.inDomainLiteral = false;
-      }
+  addrSpec(from, to) {
+    const local = this.localPart(from, to);
+    const domain = local && this.domain(local.next, to);
+    if (!local || !domain) {
+      return null;
     }
-    let nested = false;
-    if (this.operatorExpecting === ">") {
-      nested = this._trackInner(chr);
-      if (!nested && chr === ";" && this.inGroup) {
-        this._closeText(i);
-        this.operatorExpecting = "";
-        this._resetInner();
-      }
-    } else if (this.operatorExpecting === ")" && !this.escaped) {
-      if (chr === "(") {
-        this.innerComment++;
-      } else if (chr === ")" && this.innerComment) {
-        this.innerComment--;
-        nested = true;
-      }
+    const gaps = local.gaps | domain.gaps;
+    const tolerated = local.tolerated || domain.tolerated;
+    if (gaps & GAP_HARD || tolerated && (gaps || local.text.startsWith('"'))) {
+      return null;
     }
-    if (this.escaped) {
-    } else if (chr === this.operatorExpecting && !nested) {
-      const nextChr = this.str.charAt(i + 1);
-      this._closeText(i);
-      this.list.push(nextChr && ![" ", "	", "\r", "\n", ",", ";"].includes(nextChr) ? TOKEN_OPERATOR | TOKEN_NO_BREAK : TOKEN_OPERATOR, i, i + 1);
-      if (chr !== ")") {
-        this.afterAt = false;
-      }
-      this.operatorExpecting = "";
-      this.escaped = false;
-      this._resetInner();
-      return;
-    } else if (!this.operatorExpecting && !(this.inDomainLiteral && chr === ":") && chr in this.operators) {
-      this._closeText(i);
-      this.list.push(TOKEN_OPERATOR, i, i + 1);
-      if (chr === ":") {
-        this.inGroup = true;
-      } else if (chr === ";") {
-        this.inGroup = false;
-      }
-      if (chr !== "(") {
-        this.afterAt = false;
-      }
-      this.operatorExpecting = this.operators[chr];
-      this.escaped = false;
-      this._resetInner();
-      return;
-    } else if (['"', "'", ")"].includes(this.operatorExpecting) && chr === "\\") {
-      this.escaped = true;
-      if (this.node >= 0) {
-        this.list.slots[this.node * 3] |= TOKEN_DIRTY;
-      }
-      return;
+    return { next: domain.next, local: local.text, domain: domain.text, compact: !gaps, tolerated };
+  }
+  /** Narrows a range to what is left once the invisible characters at its edges are taken off */
+  trim(from, to) {
+    const t = this.tokens;
+    while (from < to && t.kind(from) === ODD) {
+      from++;
     }
-    if (this.node < 0) {
-      this.node = this.list.push((this.operatorExpecting === '"' || this.operatorExpecting === ")" ? TOKEN_ESCAPES : 0) | (this.escaped ? TOKEN_STARTS_ESCAPED : 0), i, i);
+    while (to > from && t.kind(to - 1) === ODD) {
+      to--;
     }
-    if (chr === "\n") {
-      chr = " ";
-      this.list.slots[this.node * 3] |= TOKEN_DIRTY;
-    }
-    if (chr.charCodeAt(0) >= 33 || chr === " " || chr === "	") {
-      if (!this.operatorExpecting && chr !== " " && chr !== "	") {
-        this.afterAt = chr === "@";
-      }
-    } else {
-      this.list.slots[this.node * 3] |= TOKEN_DIRTY;
-    }
-    this.escaped = false;
+    return [from, to];
+  }
+  /** The addr-spec that takes up all of a range, null when there is none */
+  whole(from, to) {
+    const spec = this.addrSpec(from, to);
+    return spec && spec.next === to && !changesWhenMapped(spec) ? spec : null;
   }
   /**
-   * Tracks the quoted strings, comments and domain literals inside an angle-addr, which its
-   * closer must not be read from. A backslash escapes the next character inside a quoted
-   * string and a comment. A domain literal opens right after an "@" and ends at the "]".
-   * dtext holds the list separators as well, and inside the brackets they never split the
-   * list anyway.
-   *
-   * @param chr Character from the address field
-   * @return true while the character sits inside one of them, the one that closes it included
+   * Start of the last '@' of a range together with what is written up against the front of it,
+   * -1 unless whitespace parts it from a word in front
    */
-  _trackInner(chr) {
-    if (this.innerEscaped) {
-      this.innerEscaped = false;
-      return true;
+  lastWordWithAt(from, to) {
+    const t = this.tokens;
+    let start = to - 1;
+    while (start >= from && t.kind(start) !== AT) {
+      start--;
     }
-    if (this.innerQuoted) {
-      if (chr === "\\") {
-        this.innerEscaped = true;
-      } else if (chr === '"') {
-        this.innerQuoted = false;
+    while (start > from && !t.gap(start) && [ATOM, QUOTED, DOT].includes(t.kind(start - 1))) {
+      start--;
+    }
+    const parted = start > from && t.gap(start) & GAP_WSP && !(t.gap(start) & GAP_HARD);
+    return parted && [ATOM, QUOTED, LITERAL].includes(t.kind(start - 1)) ? start : -1;
+  }
+  /**
+   * Reads a range that has to be an address as a whole, loose words in front of it aside
+   *
+   * @return The address with the range of the words in front of it, null when there is none
+   */
+  content(first2, end) {
+    const [from, to] = this.trim(first2, end);
+    const spec = this.whole(from, to);
+    if (spec) {
+      return { address: `${spec.local}@${spec.domain}`, leadFrom: from, leadTo: from };
+    }
+    const start = this.lastWordWithAt(from, to);
+    const last = start > from ? this.whole(start, to) : null;
+    if (!last || !last.compact || last.tolerated) {
+      return null;
+    }
+    const address = `${last.local}@${last.domain}`;
+    if (!this.namesDomain(from, start)) {
+      return { address, leadFrom: from, leadTo: start };
+    }
+    return this.onlyRepeats(from, start, last) ? { address, leadFrom: start, leadTo: start } : null;
+  }
+  /** Whether unquoted text holds an '@' with something behind it a reader could take for a domain */
+  namesDomain(from, to) {
+    const t = this.tokens;
+    for (let i = from; i < to; i++) {
+      if (t.kind(i) === AT && i + 1 < to) {
+        return true;
       }
-      return true;
-    }
-    if (this.innerComment) {
-      if (chr === "\\") {
-        this.innerEscaped = true;
-      } else if (chr === "(") {
-        this.innerComment++;
-      } else if (chr === ")") {
-        this.innerComment--;
-      }
-      return true;
-    }
-    if (this.innerLiteral) {
-      if (chr === "]") {
-        this.innerLiteral = false;
-      }
-      return true;
-    }
-    if (chr === '"') {
-      this.innerQuoted = true;
-      return true;
-    }
-    if (chr === "(") {
-      this.innerComment = 1;
-      return true;
-    }
-    if (chr === "[" && this.afterAt) {
-      this.innerLiteral = true;
-      return true;
-    }
-    if (!_isSpaceCode(chr.charCodeAt(0))) {
-      this.afterAt = chr === "@";
     }
     return false;
   }
-  /**
-   * Forgets the nesting collected for the operator that just opened or ended
-   */
-  _resetInner() {
-    this.innerQuoted = false;
-    this.innerComment = 0;
-    this.innerLiteral = false;
-    this.innerEscaped = false;
+  /** Whether a range holds nothing but '>' */
+  onlyClosers(from, to) {
+    while (from < to && this.tokens.kind(from) === GT) {
+      from++;
+    }
+    return from === to;
   }
-};
-function _mergeNameFragments(list2) {
-  const merged = [];
-  for (let i = list2.length - 1; i >= 0; i--) {
-    const current = list2[i];
-    const next = merged.length ? merged[merged.length - 1] : null;
-    if (next && current.address === "" && current.name && !current.group && next.address && next.name) {
-      next.name = current.name + ", " + next.name;
-    } else {
-      merged.push(current);
+  /** Whether a range only spells an address again, any number of times */
+  onlyRepeats(from, to, spec) {
+    while (from < to) {
+      const again = this.addrSpec(from, to);
+      if (!again || !again.compact || again.local !== spec.local || again.domain !== spec.domain) {
+        return false;
+      }
+      from = again.next;
+    }
+    return true;
+  }
+  /** obs-route = *(CFWS / ",") "@" domain *("," [CFWS] ["@" domain]) ":" (RFC 5322 4.4). Offset past the ':', or i when there is none */
+  route(i) {
+    const t = this.tokens;
+    let at = i;
+    let seen = false;
+    for (; ; ) {
+      if (t.kind(at) === COMMA) {
+        at++;
+      } else if (t.kind(at) === AT) {
+        seen = true;
+        at++;
+        if (t.kind(at) === LITERAL) {
+          at++;
+        } else {
+          while (t.kind(at) === ATOM) {
+            at++;
+            if (t.kind(at) !== DOT) {
+              break;
+            }
+            at++;
+          }
+        }
+      } else {
+        return seen && t.kind(at) === COLON ? at + 1 : i;
+      }
     }
   }
-  return merged.reverse();
-}
-function _parseAddressList(str) {
-  const tokens = new Tokenizer2(str).tokenize();
-  const parsedAddresses = [];
-  let group = null;
-  let members2 = [];
-  let from = 0;
-  for (let i = 0, len = tokens.length; i <= len; i++) {
-    const operator = i < len ? tokens.operatorAt(i) : "";
-    if (i < len && operator !== "," && operator !== ";" && operator !== ":") {
-      continue;
+  /** Display text of a range: words as they stand, quotes and comments taken out */
+  name(from, to, brackets = true) {
+    const t = this.tokens;
+    const parts = [];
+    for (let i = from; i < to; i++) {
+      if (i > from && t.gap(i) & (GAP_WSP | GAP_COMMENT)) {
+        parts.push(" ");
+      }
+      if (brackets || t.kind(i) !== LT && t.kind(i) !== GT) {
+        parts.push(t.kind(i) === QUOTED ? unquote(t.text(i)) : t.text(i).replace(/\s+/g, " "));
+      }
     }
-    if (operator === ":") {
-      if (!group) {
-        group = { name: _groupName(tokens, from, i), group: [] };
-        members2 = [];
+    return parts.join("").trim();
+  }
+  /** Comments of the entry that ends at token `to`. The cursor only moves forward */
+  comments(to) {
+    const list2 = this.tokens.comments;
+    const found = [];
+    while (this.commentAt < list2.length && list2[this.commentAt] <= to) {
+      found.push(collapse(unquote(this.tokens.str.slice(list2[this.commentAt + 1], list2[this.commentAt + 2]))));
+      this.commentAt += 3;
+    }
+    return found.filter((text) => text).join(" ");
+  }
+  /** The field as written between two separators */
+  source(from, to) {
+    const t = this.tokens;
+    return t.str.slice(from ? t.end(from - 1) : 0, to < t.count ? t.start(to) : t.str.length);
+  }
+  /** An entry that names no mailbox, its text is kept as the name */
+  refuse(from, to, comment) {
+    const raw = this.source(from, to);
+    if (from < to && raw.includes("@")) {
+      return { address: "", name: collapse(raw) };
+    }
+    return { address: "", name: this.name(from, to, false) || comment };
+  }
+  /** Finds the last '<' of an entry and what belongs to it, null when the entry has no '<' */
+  brackets(from, to) {
+    const t = this.tokens;
+    let open2 = to - 1;
+    while (open2 >= from && t.kind(open2) !== LT) {
+      open2--;
+    }
+    if (open2 < from) {
+      return null;
+    }
+    let nameTo = open2;
+    while (nameTo > from && t.kind(nameTo - 1) === LT) {
+      nameTo--;
+    }
+    const start = this.route(open2 + 1);
+    let close = start;
+    while (close < to && t.kind(close) !== GT) {
+      close++;
+    }
+    let next = close;
+    while (next < to && (t.kind(next) === GT || t.kind(next) === ODD)) {
+      next++;
+    }
+    return { nameTo, start, close, next };
+  }
+  /** The mailbox of an entry with angle brackets, null when it names none */
+  bracketed({ nameTo, start, close, next }, from, to) {
+    if (next < to || close === to && to !== this.tokens.count) {
+      return null;
+    }
+    const read = this.content(start, close);
+    const same = read && (!this.namesDomain(from, nameTo) || this.content(from, nameTo)?.address === read.address);
+    return same ? read : null;
+  }
+  entry(from, to, comment) {
+    if (from < to && this.tokens.kind(to - 1) === BAD) {
+      return this.refuse(from, to, comment);
+    }
+    const brackets = this.brackets(from, to);
+    const read = brackets ? this.bracketed(brackets, from, to) : this.content(from, to);
+    if (!read) {
+      return this.refuse(from, to, comment);
+    }
+    const words = [brackets ? this.name(from, brackets.nameTo) : "", this.name(read.leadFrom, read.leadTo)];
+    const name2 = words.filter((text) => text).join(" ") || comment;
+    return { address: read.address, name: name2 === read.address ? "" : name2 };
+  }
+  /** address-list, obs-addr-list, group, and ';' as a separator outside of groups */
+  list() {
+    const t = this.tokens;
+    const result = [];
+    let group = null;
+    let from = 0;
+    let phrase = true;
+    let afterGroup = false;
+    let fragments = [];
+    for (let i = 0; i <= t.count; i++) {
+      const kind = t.kind(i);
+      if (i < t.count) {
+        if (kind === LT) {
+          phrase = false;
+          i = this.route(i + 1) - 1;
+          continue;
+        } else if (kind !== COMMA && kind !== SEMICOLON && (kind !== COLON || !phrase)) {
+          phrase = phrase && kind !== AT;
+          continue;
+        }
+      }
+      const comment = this.comments(i);
+      const target = group ? group.group : result;
+      if (kind === COLON) {
+        fragments = [];
+        if (!group) {
+          group = { name: this.name(from, i) || comment, group: [] };
+          result.push(group);
+        }
+        afterGroup = false;
+      } else if (i > from && result.length && this.onlyClosers(from, i)) {
+        fragments = [];
+      } else if (i > from || comment && !afterGroup) {
+        const entry = this.entry(from, i, comment);
+        if (entry.address && entry.name && fragments.length && t.kind(from) !== LT) {
+          entry.name = fragments.map((fragment) => fragment.name).concat(entry.name).join(", ");
+          target.length -= fragments.length;
+        }
+        if (entry.address || !entry.name || this.source(from, i).includes("@")) {
+          fragments = [];
+        } else {
+          fragments.push(entry);
+        }
+        target.push(entry);
+        afterGroup = false;
+      }
+      if (kind === SEMICOLON && group) {
+        group = null;
+        fragments = [];
+        afterGroup = true;
       }
       from = i + 1;
-      continue;
+      phrase = true;
     }
-    if (i > from) {
-      const address = _handleAddress(tokens, from, i);
-      if (group) {
-        members2.push(address);
-      } else {
-        parsedAddresses.push(address);
-      }
-    }
-    from = i + 1;
-    if (group && (operator === ";" || i === len)) {
-      group.group = _mergeNameFragments(members2);
-      parsedAddresses.push(group);
-      group = null;
-    }
+    return result;
   }
-  return _mergeNameFragments(parsedAddresses);
+};
+function parseAddressList(str) {
+  return new Parser2(str).list();
 }
+
+// ../node_modules/nodemailer/dist/esm/addressparser/index.js
 function addressparser(str, options) {
-  const parsedAddresses = _parseAddressList(str);
+  const parsedAddresses = parseAddressList((str || "").toString());
   if (options?.flatten) {
-    const flatAddresses = [];
-    const walkAddressList = (list2) => {
-      list2.forEach((entry) => {
-        if (entry.group) {
-          return walkAddressList(entry.group);
-        }
-        flatAddresses.push(entry);
-      });
-    };
-    walkAddressList(parsedAddresses);
-    return flatAddresses;
+    return parsedAddresses.flatMap((entry) => entry.group ? entry.group : [entry]);
   }
   return parsedAddresses;
 }
 var addressparser_default = addressparser;
 
+// ../node_modules/mailparser/dist/esm/list-header.js
+function parseListValue(value) {
+  const response = {};
+  const add = (text, bracketed) => {
+    if (/^https?:/i.test(text)) {
+      response.url = text;
+    } else if (/^mailto:/i.test(text)) {
+      response.mail = text.slice(7);
+    } else if (/^[^\s@]+@[^\s@]+$/.test(text)) {
+      response.mail = text;
+    } else if (text) {
+      response[bracketed ? "id" : "name"] = text;
+    }
+  };
+  const outside = value.replace(/<([^<>]*)>?/g, (match2, text) => {
+    add(text.replace(/\s+/g, ""), true);
+    return ",";
+  });
+  for (const [, quoted, plain] of outside.matchAll(/"((?:[^"\\]|\\.?)*)(?:"|$)|((?:[^",(<>]|\((?![^()]*\)))+)|\([^()]*\)/gs)) {
+    add((quoted === void 0 ? plain || "" : quoted.replace(/\\(.)/gs, "$1")).replace(/\s+/g, " ").trim(), false);
+  }
+  return response;
+}
+
 // ../node_modules/mailparser/dist/esm/mail-parser.js
 var import_tlds = __toESM(require_tlds2(), 1);
-import { Transform as Transform5 } from "node:stream";
+import { Transform as Transform7 } from "node:stream";
 
 // ../node_modules/mailparser/dist/esm/stream-hash.js
 import crypto from "node:crypto";
-import { Transform as Transform4 } from "node:stream";
-var StreamHash = class extends Transform4 {
+import { Transform as Transform6 } from "node:stream";
+var StreamHash = class extends Transform6 {
   constructor(attachment, algo) {
     super();
     this.attachment = attachment;
@@ -62843,64 +62603,28 @@ linkify.add("@", {
   }
 });
 var MAX_HTML_NESTING_DEPTH = 1e3;
-var HTML_VOID_ELEMENTS = /* @__PURE__ */ new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
-var HTML_IMPLIED_END_ELEMENTS = /* @__PURE__ */ new Set(["p", "li", "dt", "dd", "option", "optgroup", "tr", "td", "th", "thead", "tbody", "tfoot", "rt", "rp"]);
-function isTagNameChar(code) {
-  return code >= 97 && code <= 122 || code >= 65 && code <= 90 || code >= 48 && code <= 57 || code === 45 || code === 58 || code === 95;
-}
 function exceedsHtmlNestingDepth(html, maxDepth) {
-  let stack = [];
-  let open2 = /* @__PURE__ */ new Map();
-  let len = html.length;
-  let i = html.indexOf("<");
-  while (i >= 0) {
-    let pos = i + 1;
-    if (html.startsWith("!--", pos)) {
-      let end2 = html.indexOf("-->", pos + 3);
-      i = end2 < 0 ? -1 : html.indexOf("<", end2 + 3);
-      continue;
-    }
-    let closing = html.charCodeAt(pos) === 47;
-    if (closing) {
-      pos++;
-    }
-    let nameStart = pos;
-    while (pos < len && isTagNameChar(html.charCodeAt(pos))) {
-      pos++;
-    }
-    if (pos === nameStart) {
-      i = html.indexOf("<", pos);
-      continue;
-    }
-    let name2 = html.slice(nameStart, pos).toLowerCase();
-    let end = html.indexOf(">", pos);
-    if (end < 0) {
-      break;
-    }
-    if (!HTML_VOID_ELEMENTS.has(name2) && !HTML_IMPLIED_END_ELEMENTS.has(name2)) {
-      if (!closing) {
-        stack.push(name2);
-        open2.set(name2, (open2.get(name2) || 0) + 1);
-        if (stack.length > maxDepth) {
-          return true;
-        }
-      } else if (open2.get(name2)) {
-        let popped;
-        do {
-          popped = stack.pop();
-          open2.set(popped, open2.get(popped) - 1);
-        } while (popped !== name2);
+  let depth = 0;
+  let exceeded = false;
+  const parser = new Parser({
+    onopentag() {
+      if (++depth > maxDepth) {
+        exceeded = true;
+        parser.pause();
       }
+    },
+    onclosetag() {
+      depth--;
     }
-    i = html.indexOf("<", end + 1);
-  }
-  return false;
+  });
+  parser.end(html);
+  return exceeded;
 }
 var REFUSED_CHARSET = /^(?:(?:cs)?unicode11)?utf7(?:imap)?$|^base64$|^hex$/;
 function isRefusedCharset(charset) {
   return REFUSED_CHARSET.test((charset || "").toLowerCase().replace(/[^a-z0-9]/g, ""));
 }
-var IconvDecoder = class extends Transform5 {
+var IconvDecoder = class extends Transform7 {
   constructor(Iconv, charset) {
     super();
     if (charset.toLowerCase() === "ks_c_5601-1987") {
@@ -62927,7 +62651,7 @@ var IconvDecoder = class extends Transform5 {
     this.stream.end();
   }
 };
-var MailParser = class extends Transform5 {
+var MailParser = class extends Transform7 {
   constructor(config2) {
     super({
       readableObjectMode: true,
@@ -63225,32 +62949,8 @@ var MailParser = class extends Transform5 {
     if (UNSAFE_LIST_KEYS.has(key)) {
       return false;
     }
-    let addresses = addressparser_default(value);
-    let response = {};
-    let data = addresses.map((address) => {
-      if (/^https?:/i.test(address.name)) {
-        response.url = address.name;
-      } else if (address.name) {
-        response.name = address.name;
-      }
-      if (/^mailto:/.test(address.address || "")) {
-        response.mail = address.address.slice(7);
-      } else if (address.address && address.address.indexOf("@") < 0) {
-        response.id = address.address;
-      } else if (address.address) {
-        response.mail = address.address;
-      }
-      if (Object.keys(response).length) {
-        return response;
-      }
-      return false;
-    }).filter((address) => address);
-    if (data.length) {
-      return {
-        [key]: response
-      };
-    }
-    return false;
+    let response = parseListValue(value);
+    return Object.keys(response).length ? { [key]: response } : false;
   }
   /**
    * Turns a `Priority`, `X-Priority`, `X-MSMail-Priority` or `Importance` header value into
@@ -64233,15 +63933,15 @@ function validateDestDir(rawDir) {
 import { createRequire } from "node:module";
 import { existsSync as existsSync3, mkdirSync } from "node:fs";
 import os from "node:os";
-import path from "node:path";
+import path2 from "node:path";
 function normalize2(id) {
   return String(id ?? "").trim().replace(/^<|>$/g, "").toLowerCase();
 }
 function storeDbPath() {
   const stateDir = process.env.OPENCLAW_STATE_DIR?.trim();
-  const root = stateDir && stateDir.length > 0 ? stateDir : path.join(os.homedir(), ".openclaw");
-  const expanded = root.startsWith("~/") ? path.join(os.homedir(), root.slice(2)) : root;
-  return path.join(expanded, "apple-pim", "mail-channel.sqlite");
+  const root = stateDir && stateDir.length > 0 ? stateDir : path2.join(os.homedir(), ".openclaw");
+  const expanded = root.startsWith("~/") ? path2.join(os.homedir(), root.slice(2)) : root;
+  return path2.join(expanded, "apple-pim", "mail-channel.sqlite");
 }
 var db;
 var loadSqlite = () => createRequire(import.meta.url)("node:sqlite").DatabaseSync;
@@ -64257,7 +63957,7 @@ function database() {
     return null;
   }
   const file = storeDbPath();
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path2.dirname(file), { recursive: true });
   const opened = new DatabaseSync(file);
   opened.exec("PRAGMA journal_mode = WAL");
   opened.exec("PRAGMA synchronous = NORMAL");
