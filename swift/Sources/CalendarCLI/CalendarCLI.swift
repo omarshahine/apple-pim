@@ -468,6 +468,44 @@ func buildVerification(event: EKEvent, requestedStart: String, requestedEnd: Str
     return dict
 }
 
+/// A write has already committed. A missing or mismatched ID is a readback
+/// problem, not a failed create: preserve the receipt and do not invite a retry.
+func committedWriteReceipt(staged: [String: Any], readback: (String) -> (event: [String: Any], verification: [String: Any])?) -> (event: [String: Any], verification: [String: Any]) {
+    if let id = staged["id"] as? String, !id.isEmpty,
+       let stored = readback(id), stored.event["id"] as? String == id {
+        var verification = stored.verification
+        verification["status"] = "verified"
+        return (stored.event, verification)
+    }
+    return (staged, [
+        "status": "unverified",
+        "allFieldsMatch": false,
+        "message": "Write committed, but event readback is unavailable. Do not repeat the create; inspect the saved event first."
+    ])
+}
+
+/// Use a fresh store after commit, not the modified EventKit object. In
+/// particular, availability may be ignored or normalized by the calendar.
+func verifyCommittedWrite(event: EKEvent, lookup: (String) -> EKEvent?, requestedStart: String, requestedEnd: String?, requestedCalendar: String?, resolvedStart: Date, resolvedEnd: Date, targetCalendarID: String? = nil, requestedAllDay: Bool? = nil, requestedAvailability: AvailabilityChoice? = nil) -> (event: [String: Any], verification: [String: Any]) {
+    let receipt = committedWriteReceipt(staged: eventToDict(event)) { id in
+        guard let stored = lookup(id) else { return nil }
+        return (eventToDict(stored), buildVerification(event: stored, requestedStart: requestedStart, requestedEnd: requestedEnd,
+            requestedCalendar: requestedCalendar, resolvedStart: resolvedStart, resolvedEnd: resolvedEnd,
+            targetCalendarID: targetCalendarID, requestedAllDay: requestedAllDay, requestedAvailability: requestedAvailability))
+    }
+    // Preserve the original request even when the stored values cannot be read.
+    if receipt.verification["status"] as? String == "unverified" {
+        var verification = receipt.verification
+        verification["requestedStart"] = requestedStart
+        if let requestedEnd { verification["requestedEnd"] = requestedEnd }
+        if let requestedCalendar { verification["requestedCalendar"] = requestedCalendar }
+        if let requestedAllDay { verification["requestedAllDay"] = requestedAllDay }
+        if let requestedAvailability { verification["requestedAvailability"] = requestedAvailability.rawValue }
+        return (receipt.event, verification)
+    }
+    return receipt
+}
+
 // MARK: - Attendee Write Support (Private API)
 
 struct AttendeeJSON: Codable {
@@ -1040,21 +1078,16 @@ struct CreateEvent: AsyncParsableCommand {
         let targetCalendarID = event.calendar.calendarIdentifier
         try eventStore.save(event, span: .thisEvent)
 
+        let readbackStore = EKEventStore()
+        let receipt = verifyCommittedWrite(event: event, lookup: readbackStore.event(withIdentifier:),
+            requestedStart: start, requestedEnd: end, requestedCalendar: calendar,
+            resolvedStart: startDate, resolvedEnd: endDate, targetCalendarID: targetCalendarID,
+            requestedAllDay: allDay ? true : nil, requestedAvailability: availability)
         outputJSON([
             "success": true,
             "message": "Event created successfully",
-            "event": eventToDict(event),
-            "verification": buildVerification(
-                event: event,
-                requestedStart: start,
-                requestedEnd: end,
-                requestedCalendar: calendar,
-                resolvedStart: startDate,
-                resolvedEnd: endDate,
-                targetCalendarID: targetCalendarID,
-                requestedAllDay: allDay ? true : nil,
-                requestedAvailability: availability
-            )
+            "event": receipt.event,
+            "verification": receipt.verification
         ])
     }
 }
@@ -1172,16 +1205,13 @@ struct UpdateEvent: AsyncParsableCommand {
 
         // Include verification when the schedule, all-day mode or availability was updated
         if start != nil || end != nil || allDay != nil || availability != nil {
-            result["verification"] = buildVerification(
-                event: event,
-                requestedStart: start ?? ISO8601DateFormatter().string(from: expected.start),
-                requestedEnd: end,
-                requestedCalendar: nil,
-                resolvedStart: expected.start,
-                resolvedEnd: expected.end,
-                requestedAllDay: allDay,
-                requestedAvailability: availability
-            )
+            let readbackStore = EKEventStore()
+            let receipt = verifyCommittedWrite(event: event, lookup: readbackStore.event(withIdentifier:),
+                requestedStart: start ?? ISO8601DateFormatter().string(from: expected.start), requestedEnd: end,
+                requestedCalendar: nil, resolvedStart: expected.start, resolvedEnd: expected.end,
+                requestedAllDay: allDay, requestedAvailability: availability)
+            result["event"] = receipt.event
+            result["verification"] = receipt.verification
         }
 
         outputJSON(result)
@@ -1344,7 +1374,7 @@ struct BatchCreateEvent: AsyncParsableCommand {
         try checkCalendarsEnabled(config: config)
         let events = try decodeBatchEvents(json)
 
-        var createdEvents: [[String: Any]] = []
+        var stagedEvents: [(index: Int, event: EKEvent, input: BatchEventInput, start: Date, end: Date, calendarID: String, availability: AvailabilityChoice?)] = []
         var errors: [[String: Any]] = []
 
         for (index, eventInput) in events.enumerated() {
@@ -1359,8 +1389,9 @@ struct BatchCreateEvent: AsyncParsableCommand {
                 event.endDate = endDate
                 event.isAllDay = eventInput.allDay ?? false
                 event.calendar = try resolveTargetCalendar(explicit: eventInput.calendar, config: config)
-                if let value = eventInput.availability {
-                    event.availability = try parseAvailability(value).eventKit
+                let requestedAvailability = try eventInput.availability.map(parseAvailability)
+                if let choice = requestedAvailability {
+                    event.availability = choice.eventKit
                 }
 
                 if let loc = eventInput.location {
@@ -1396,7 +1427,8 @@ struct BatchCreateEvent: AsyncParsableCommand {
 
                 // Save with commit: false to batch changes
                 try eventStore.save(event, span: .thisEvent, commit: false)
-                createdEvents.append(eventToDict(event))
+                stagedEvents.append((index, event, eventInput, startDate, endDate,
+                    event.calendar.calendarIdentifier, requestedAvailability))
             } catch {
                 errors.append([
                     "index": index,
@@ -1407,8 +1439,24 @@ struct BatchCreateEvent: AsyncParsableCommand {
         }
 
         // Commit all changes at once
-        if !createdEvents.isEmpty {
+        if !stagedEvents.isEmpty {
             try eventStore.commit()
+        }
+
+        // Keep every successfully committed row in `created`, even if readback
+        // fails or a calendar declines its requested availability. Retrying the
+        // input would create a duplicate. Only unsuccessful pre-commit rows
+        // belong in `errors`.
+        let readbackStore = EKEventStore()
+        let createdEvents = stagedEvents.map { staged -> [String: Any] in
+            let receipt = verifyCommittedWrite(event: staged.event, lookup: readbackStore.event(withIdentifier:),
+                requestedStart: staged.input.start, requestedEnd: staged.input.end, requestedCalendar: staged.input.calendar,
+                resolvedStart: staged.start, resolvedEnd: staged.end, targetCalendarID: staged.calendarID,
+                requestedAllDay: staged.input.allDay, requestedAvailability: staged.availability)
+            var row = receipt.event
+            row["index"] = staged.index
+            row["verification"] = receipt.verification
+            return row
         }
 
         outputJSON([

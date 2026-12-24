@@ -147,6 +147,40 @@ final class WriteAllDayAvailabilityTests: XCTestCase {
         XCTAssertEqual(v["allFieldsMatch"] as? Bool, true)
     }
 
+    // MARK: - Post-commit readback receipts (synthetic, no calendar writes)
+
+    func testCommittedReadbackUsesSavedIdAndReportsStoredAvailability() {
+        let staged: [String: Any] = ["id": "committed-event", "availability": "free"]
+        let receipt = committedWriteReceipt(staged: staged) { id in
+            XCTAssertEqual(id, "committed-event")
+            return (["id": id, "availability": "notSupported"], ["requestedAvailability": "free", "storedAvailability": "notSupported", "availabilityMatch": false, "allFieldsMatch": false])
+        }
+        XCTAssertEqual(receipt.event["id"] as? String, "committed-event")
+        XCTAssertEqual(receipt.event["availability"] as? String, "notSupported")
+        XCTAssertEqual(receipt.verification["status"] as? String, "verified")
+        XCTAssertEqual(receipt.verification["availabilityMatch"] as? Bool, false)
+        XCTAssertEqual(receipt.verification["allFieldsMatch"] as? Bool, false)
+    }
+
+    func testMissingCommittedReadbackPreservesReceiptAndDoesNotInviteRetry() {
+        let staged: [String: Any] = ["id": "committed-event", "availability": "free"]
+        let receipt = committedWriteReceipt(staged: staged) { _ in nil }
+        XCTAssertEqual(receipt.event["id"] as? String, "committed-event")
+        XCTAssertEqual(receipt.verification["status"] as? String, "unverified")
+        XCTAssertEqual(receipt.verification["allFieldsMatch"] as? Bool, false)
+        XCTAssertNil(receipt.verification["storedAvailability"])
+        XCTAssertTrue((receipt.verification["message"] as? String)?.contains("Do not repeat") ?? false)
+    }
+
+    func testWrongIdReadbackIsUnverified() {
+        let receipt = committedWriteReceipt(staged: ["id": "expected"]) { _ in
+            (["id": "wrong"], ["allFieldsMatch": true])
+        }
+        XCTAssertEqual(receipt.event["id"] as? String, "expected")
+        XCTAssertEqual(receipt.verification["status"] as? String, "unverified")
+        XCTAssertEqual(receipt.verification["allFieldsMatch"] as? Bool, false)
+    }
+
     // MARK: - Update schedule changes
 
     func testClearingAllDayAppliesBothTimedBounds() throws {
